@@ -9,7 +9,11 @@
 //
 // Two asynchronous clock domains, each with its own reset synchronizer
 // (asynchronous assert, synchronous deassert; bypassed by test_mode).
-// System rule: rst_n and PRESETn are asserted together (spec section 7).
+// Cross reset (RDC): both synchronizers take rst_n AND PRESETn, so either
+// reset puts BOTH domains in reset and the toggle handshakes can never see
+// one side reset while the other keeps its old toggle state. The AND is in
+// front of the synchronizers: assertion stays asynchronous, each domain
+// still deasserts synchronously to its own clock.
 // Scan ports are added by Genus DFT.
 // Specification: docs/SPEC_v2.md
 //=============================================================================
@@ -56,9 +60,10 @@ module sa_top #(
     localparam integer CFG_W = N*32 + N*21 + 8 + 2;
 
     wire rst_core_n, rst_apb_n;
+    wire rst_any_n = rst_n & PRESETn;    // cross reset, see header
 
-    sa_rst_sync u_rst_core (.clk(clk),  .rst_in_n(rst_n),   .test_mode(test_mode), .rst_out_n(rst_core_n));
-    sa_rst_sync u_rst_apb  (.clk(PCLK), .rst_in_n(PRESETn), .test_mode(test_mode), .rst_out_n(rst_apb_n));
+    sa_rst_sync u_rst_core (.clk(clk),  .rst_in_n(rst_any_n), .test_mode(test_mode), .rst_out_n(rst_core_n));
+    sa_rst_sync u_rst_apb  (.clk(PCLK), .rst_in_n(rst_any_n), .test_mode(test_mode), .rst_out_n(rst_apb_n));
 
     wire             enable;
     wire [CFG_W-1:0] cfg_shadow;

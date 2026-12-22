@@ -27,7 +27,10 @@
 //   cmd_op       quasi-static during a command, cmd_req_tgl toggle
 //   enable       level
 // From sa_core: busy / err (levels, 2FF), acks (toggles, 2FF),
-//   perf_snap (quasi-static, read only after the snapshot ack).
+//   perf_snap (quasi-static): captured into PCLK flops perf_q in the cycle
+//   the snapshot command completes (synchronized ack = enable of a
+//   mux-recirculation register). PRDATA only reads perf_q, so there is no
+//   combinational logic on the crossing.
 //=============================================================================
 `timescale 1ns/1ps
 `default_nettype none
@@ -141,6 +144,21 @@ module sa_csr_apb #(
     end
 
     //-------------------------------------------------------------------------
+    // performance snapshot, copied into the PCLK domain
+    //   sa_core updates perf_snap and toggles cmd_ack_tgl on the same clk
+    //   edge; when the toggle has passed the 2FF (cmd_busy = 0) perf_snap_a
+    //   has been stable for >= 2 PCLK edges and stays stable until the next
+    //   snapshot command, which cannot start before this one completes.
+    //-------------------------------------------------------------------------
+    reg  [5*32-1:0] perf_q;
+    wire            snap_done = cmd_started && !cmd_busy && cmd_op[1];
+
+    always @(posedge PCLK or negedge PRESETn) begin
+        if (!PRESETn)       perf_q <= {5*32{1'b0}};
+        else if (snap_done) perf_q <= perf_snap_a;
+    end
+
+    //-------------------------------------------------------------------------
     // writes
     //-------------------------------------------------------------------------
     integer k;
@@ -180,7 +198,7 @@ module sa_csr_apb #(
             if (a_mode)   PRDATA = {30'd0, mode};
             if (a_bias)   PRDATA = bias[lane*32 +: 32];
             if (a_scale)  PRDATA = {11'd0, scale[lane*21 +: 21]};
-            if (a_perf)   PRDATA = perf_snap_a[(widx - 10'h019)*32 +: 32];
+            if (a_perf)   PRDATA = perf_q[(widx - 10'h019)*32 +: 32];
         end
     end
 

@@ -163,13 +163,12 @@ APB3, slave 32 bit, `PADDR[11:0]`, có `PREADY` và `PSLVERR`.
 |---|---|---|
 | bus cấu hình (khoảng 440 bit) | PCLK sang clk | bus đứng yên trong lúc truyền. Toggle req qua 2FF. Core chỉ chốt khi **idle** (không còn hàng trong mảng), sau đó toggle ack về qua 2FF |
 | `CTRL.enable` | PCLK sang clk | level, 2FF |
-| perf snapshot | clk sang PCLK | req/ack. Core chụp các bộ đếm vào thanh ghi giữ, PCLK đọc khi nhận ack |
+| perf snapshot | clk sang PCLK | req/ack. Core chụp các bộ đếm vào `perf_snap` và toggle ack trên cùng một cạnh clk. Ở chu kỳ handshake hoàn tất (ack đã qua 2FF), PCLK chép `perf_snap` vào thanh ghi `perf_q` của domain PCLK. `PRDATA` chỉ đọc `perf_q`, nên không có logic tổ hợp trên đường crossing |
 | `busy`, các bit lỗi | clk sang PCLK | level / sticky qua 2FF. Xóa W1C bằng một toggle quay ngược lại |
-| reset | – | mỗi domain có một `sa_rst_sync` riêng (async assert, sync deassert, 2 tầng). Bỏ qua bằng `test_mode`. **Yêu cầu hệ thống:** `rst_n` và `PRESETn` phải được assert cùng nhau. Nếu chỉ reset một domain thì các toggle handshake có thể lệch nhau |
+| reset | – | mỗi domain có một `sa_rst_sync` riêng (async assert, sync deassert, 2 tầng). Bỏ qua bằng `test_mode`. **Reset chéo:** cả hai bộ đồng bộ đều nhận `rst_n & PRESETn`, nên reset bất kỳ phía nào cũng reset cả hai domain. Nhờ vậy không có RDC trên các toggle handshake, và không còn yêu cầu hệ thống phải assert hai reset cùng lúc |
 
 **SDC.**
-- `set_clock_groups -asynchronous` giữa clk và PCLK.
-- `set_max_delay -datapath_only` bằng chu kỳ nhỏ hơn trong hai clock, áp cho bus cấu hình và bus snapshot.
+- clk và PCLK không được set false path. Mọi đường crossing bị chặn bằng `set_max_delay -datapath_only` bằng **1 chu kỳ của domain đích** (clk tới PCLK: chu kỳ PCLK; PCLK tới clk: chu kỳ clk). Bản Genus không dùng `-datapath_only` (L-15). Lần đầu đặt bằng chu kỳ nhỏ hơn trong hai clock là quá chặt (L-17).
 - Flop đồng bộ có `dont_touch` và nên đặt gần nhau.
 
 **Kiểm CDC cấu trúc.** Dùng Spyglass CDC hoặc Conformal CDC. Hai tool này chưa có trong PATH, đến lúc cần tôi sẽ báo bạn.
