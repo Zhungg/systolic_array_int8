@@ -23,7 +23,11 @@ OVL=${MODUS_TCL_OVERLAY:-$HOME/eda_overlay/modus201_tcl}
 
 [ -f "$OVL/framework/fwinit.tcl" ] || bash "$SCRIPT_DIR/modus_overlay.sh" || exit 1
 
-cd "$SCRIPT_DIR/dft_run" || exit 1
+# same run directory rule as flow_config.sh (not sourced, see above)
+SYN_TAG=${SYN_TAG:-$RUN_TAG}
+if [ -n "$SYN_TAG" ]; then RUN_DIR=$SCRIPT_DIR/runs/$SYN_TAG; else RUN_DIR=$SCRIPT_DIR/dft_run; fi
+cd "$RUN_DIR" || exit 1
+echo "ATPG run directory: $RUN_DIR"
 mkdir -p logs
 (
     unset DISPLAY

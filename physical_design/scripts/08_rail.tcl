@@ -18,7 +18,8 @@ source [file join $::env(PROJ_ROOT) physical_design scripts common.tcl]
 read_db $DB(final)
 
 set RA [file join $RPT rail_analysis static_25c]
-set PP [file join $PD scripts rail_analysis]
+# generated pad files go to the run directory (baseline: unchanged location)
+if {$RUN eq $PD} { set PP [file join $PD scripts rail_analysis] } else { set PP [file join $RUN rail_pads] }
 file mkdir $RA $PP
 
 # ---- 1. power value from 07_finish (mW -> W); fallback = design budget ----
@@ -55,9 +56,11 @@ foreach net {VDD VSS} {
 }
 
 # ---- 3. rail analysis setup (ALU_32b options) ----
+# MMMC=multi: same RC file as the setup corner (rcworst = highest resistance)
+if {$::env(MMMC) eq "multi"} { set rail_tech $::env(QRC_RCWORST) } else { set rail_tech $::env(QRC_TCH) }
 set_rail_analysis_config -method era_static -accuracy xd \
     -analysis_view FUNC_SETUP_VIEW \
-    -extraction_tech_file $::env(QRC_TCH) \
+    -extraction_tech_file $rail_tech \
     -era_current_distribution placed
 set_pg_nets -net VDD -voltage 0.9 -threshold 0.855
 set_pg_nets -net VSS -voltage 0.0 -threshold 0.045

@@ -47,6 +47,16 @@ physical_design/results/*.gds
 *.oas
 work/
 
+# Experiment run directories (RUN_TAG, flow_config.sh). Numbers and the small
+# reports they come from are kept in runs/<tag>/ and runs/summary.csv.
+synthesis/runs/
+physical_design/runs/
+simulation/runs/
+synthesis/dft_run/test_scripts/tbdata/
+synthesis/dft_run/test_scripts/testresults/
+synthesis/dft_run/modus.cmd*
+synthesis/dft_run/modus.log*
+__pycache__/
 
 # OS and Temp files
 *.swp

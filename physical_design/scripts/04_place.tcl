@@ -6,7 +6,7 @@ read_db $DB(pwr)
 apply_dont_use
 
 # Scan chains from Genus -> Innovus may reorder them by placement
-read_def [file join $ROOT synthesis dft_run outputs sa_top_scanDEF.scandef]
+read_def $SCANDEF
 set_db reorder_scan_comp_logic true
 
 file mkdir [file join $RPT timing 1_place_opt]

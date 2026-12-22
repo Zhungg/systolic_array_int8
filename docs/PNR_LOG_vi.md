@@ -27,7 +27,7 @@ Sổ này ghi các lỗi theo mẫu **Hiện tượng → Nguyên nhân → Các
 | Overflow global route | 0.09% H + 0.22% V | 0.03% H + 0.12% V |
 | DRC / antenna / connectivity / check_place | sạch | sạch |
 | Power (vectorless) | 6.5165 mW | 6.9290 mW |
-| IR tĩnh max (VDD) | 1.446 mV | 1.526 mV |
+| IR tĩnh max (Voltus ERA, `eivdb-summary.json`) | VDD 1.423 mV, VSS 1.446 mV, hiệu dụng VDD−VSS 2.868 mV | 1.526 mV (chưa rõ là net nào) |
 | GLS: syn, route zero-delay, route SDF fast | PASS | PASS (syn) |
 | GLS: route SDF slow | data errors 0, reset errors 1 (xem L-06) | chưa từng chạy |
 | ATPG (Modus 20.1, FULLSCAN, 8 chain × 597) | TCov 99.84%, ATCov 99.99% (172120/172392, 271 redundant, 1 untested) | 99.99% |
@@ -97,6 +97,12 @@ Thời gian chạy trên Alma: synth 297 s, PnR 01–04 khoảng 6 phút, 05 347
 - **Nguyên nhân.** TB kéo `rst_n` xuống giữa 2 cạnh clock rồi kiểm sau `#0.5`. Thời gian đo được từ `rst_n` xuống đến khi `c_out`/`c_valid` về 0: **slow 1.475 ns, fast 0.391 ns**. Độ trễ gồm cây buffer reset (4774 flop), RN→Q và buffer output. STA không ràng buộc thời gian assert của reset bất đồng bộ.
 - **Quyết định.** Giữ TB nguyên vẹn và ghi nhận đây là giới hạn của TB. Hướng cải thiện về sau là ràng buộc hoặc buffer lại cây reset trong PnR.
 - **Ghi chú.** Có 157 vi phạm `$setuphold<hold>`, nằm ở t ≈ 2 ns (69 vi phạm, lúc khởi tạo X) và t ≈ 2067 ns (88 vi phạm, lúc assert reset). Không có vi phạm nào trên đường chức năng.
+
+## L-07. Đọc sai số IR drop (lỗi báo cáo, đã sửa)
+
+- **Hiện tượng.** Bản ghi đầu tiên của baseline Alma ghi "IR tĩnh max (VDD) 1.446 mV".
+- **Nguyên nhân.** Dòng `Minimum, Average, Maximum IR Drop: 0.000V, 1.136mV, 1.446mV` trong `08_rail.log` là của **VSS**. Phần VDD trong các report text in điện áp node đã làm tròn tới 1 mV (`0.899V`), nên không đọc được drop chính xác từ đó.
+- **Cách sửa.** `collect_metrics.py` đọc `Reports/EIVDB/eivdb-summary.json`, file có giá trị đầy đủ độ chính xác. VDD: 0.9 − 0.898577 = 1.423 mV. VSS: 1.446 mV. Hiệu dụng (VDD − VSS theo từng instance): 0.9 − 0.897132 = 2.868 mV. Cả 3 đều dưới giới hạn 45 mV (5% VDD).
 
 ## Các phát hiện khác khi port
 

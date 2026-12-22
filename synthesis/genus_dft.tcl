@@ -28,7 +28,9 @@ elaborate $env(DESIGN)
 check_design -all > reports/pre_synth_check_design.rpt
 
 # 2. Functional constraints (scan ports do not exist yet) ---------------------
-read_sdc $env(PROJ_ROOT)/constraints/sa_top_func.sdc
+#    SDC_DIR = period-specific copies written by constraints/gen_sdc.sh
+puts "CLK_PERIOD = $env(CLK_PERIOD) ns, SDC_DIR = $env(SDC_DIR)"
+read_sdc $env(SDC_DIR)/sa_top_func.sdc
 check_timing_intent -verbose > reports/pre_synth_timing_intent.rpt
 
 # 3. DFT setup -----------------------------------------------------------------
@@ -56,7 +58,7 @@ for {set i 0} {$i < $NCHAIN} {incr i} {
 }
 connect_scan_chains -auto_create_chains
 
-read_sdc $env(PROJ_ROOT)/constraints/sa_top_func_dft.sdc
+read_sdc $env(SDC_DIR)/sa_top_func_dft.sdc
 
 # 6. Incremental optimisation + reports ---------------------------------------
 syn_opt

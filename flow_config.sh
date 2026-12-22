@@ -35,8 +35,9 @@ export LEF_TECH=$GSCLIB/lef/gsclib045_tech.lef
 export LEF_MACRO=$GSCLIB/lef/gsclib045_macro.lef
 
 # Parasitics
-export QRC_TCH=$GSCLIB/qrc/qx/gpdk045.tch                  # same as lab QRC_Tech
-export QRC_RCWORST=$GPDK/qrc/rcworst/qrcTechFile           # optional 2-RC-corner upgrade
+export QRC_TCH=$GSCLIB/qrc/qx/gpdk045.tch                  # same as lab QRC_Tech (MMMC=base)
+export QRC_TYPICAL=$GPDK/qrc/typical/qrcTechFile           # MMMC=multi corners
+export QRC_RCWORST=$GPDK/qrc/rcworst/qrcTechFile
 export QRC_RCBEST=$GPDK/qrc/rcbest/qrcTechFile
 export CAPTBL=$GPDK/soce/gpdk045.basic.CapTbl              # correct 45 nm cap table
 
@@ -56,3 +57,33 @@ export SIM_LIB_FUNC=$SIM_LIB_TIMING
 
 # ---- 5. Design ----
 export DESIGN=sa_top
+
+# ---- 6. Run parameters (experiments) ----
+# Defaults reproduce the 200 MHz baseline in the original directories.
+#   CLK_PERIOD  ns, FUNC clock. I/O delays = 20 % / 10 % of it (max / min),
+#               clock uncertainty stays absolute (constraints/gen_sdc.sh)
+#   UTIL        core utilisation of 02_floorplan
+#   MMMC        base  = 1 RC corner (.tch), OCV from 06_route on (as v1.0)
+#               multi = rcworst/rcbest qrcTechFile corners, OCV + CPPR from
+#                       placement, flat cell derate +-5 % (Phase 2)
+#   RUN_TAG     empty = synthesis/dft_run + physical_design (baseline layout)
+#               set   = synthesis/runs/<SYN_TAG> + physical_design/runs/<RUN_TAG>
+#   SYN_TAG     synthesis run to use (default RUN_TAG): lets several PnR runs
+#               (e.g. a UTIL sweep) share one netlist
+export CLK_PERIOD=${CLK_PERIOD:-5.0}
+export UTIL=${UTIL:-0.60}
+export MMMC=${MMMC:-base}
+export RUN_TAG=${RUN_TAG:-}
+export SYN_TAG=${SYN_TAG:-$RUN_TAG}
+if [ -n "$SYN_TAG" ]; then
+    export SYN_RUN_DIR=$PROJ_ROOT/synthesis/runs/$SYN_TAG
+else
+    export SYN_RUN_DIR=$PROJ_ROOT/synthesis/dft_run
+fi
+if [ -n "$RUN_TAG" ]; then
+    export PD_RUN_DIR=$PROJ_ROOT/physical_design/runs/$RUN_TAG
+else
+    export PD_RUN_DIR=$PROJ_ROOT/physical_design
+fi
+export SDC_DIR=$SYN_RUN_DIR/constraints     # generated, period-specific SDCs
+case "$MMMC" in base|multi) ;; *) echo "flow_config: MMMC must be base or multi"; return 1 2>/dev/null || exit 1 ;; esac

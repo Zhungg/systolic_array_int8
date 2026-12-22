@@ -22,15 +22,19 @@ USE_SDF=${2:-}
 CORNER=${3:-slow}
 
 case "$STAGE" in
-  syn)   NET=$PROJ_ROOT/synthesis/dft_run/outputs/sa_top_syn_dft.v
-         SDF=$PROJ_ROOT/synthesis/dft_run/outputs/sa_top_dft_delays.sdf ;;
-  route) NET=$PROJ_ROOT/physical_design/results/sa_top_postroute.v
-         SDF=$PROJ_ROOT/physical_design/results/sa_top_postroute_${CORNER}.sdf ;;
+  syn)   NET=$SYN_RUN_DIR/outputs/sa_top_syn_dft.v
+         SDF=$SYN_RUN_DIR/outputs/sa_top_dft_delays.sdf ;;
+  route) NET=$PD_RUN_DIR/results/sa_top_postroute.v
+         SDF=$PD_RUN_DIR/results/sa_top_postroute_${CORNER}.sdf ;;
   *) echo "usage: $0 syn|route [sdf [slow|fast]]"; exit 2 ;;
 esac
 [ -f "$NET" ] || { echo "netlist not found: $NET"; exit 3; }
+# NOTE: tb_sa_top.v runs a fixed 200 MHz clock (always #2.5); an SDF run of
+# a netlist built for another CLK_PERIOD needs a TB clock change first.
+[ "$CLK_PERIOD" = 5.0 ] || echo "WARNING: CLK_PERIOD=$CLK_PERIOD but the TB clock is 5.0 ns"
 
-RUN=gls_${STAGE}${USE_SDF:+_sdf_${CORNER}}
+# RUN_TAG set -> simulation/runs/<tag>/gls_... (baseline: simulation/gls_...)
+RUN=${RUN_TAG:+runs/$RUN_TAG/}gls_${STAGE}${USE_SDF:+_sdf_${CORNER}}
 rm -rf "$RUN"; mkdir -p "$RUN"; cd "$RUN" || exit 1
 
 DEFS="+define+GLS"

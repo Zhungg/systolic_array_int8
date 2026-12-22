@@ -8,11 +8,19 @@ if {![info exists ::env(PROJ_ROOT)]} {
     error "PROJ_ROOT is not set. Run through run_pnr.sh (sources flow_config.sh)."
 }
 set ROOT   $::env(PROJ_ROOT)
-set PD     [file join $ROOT physical_design]
-set RES    [file join $PD results]
-set RPT    [file join $PD reports]
+set PD     [file join $ROOT physical_design]        ;# scripts/, config/ (sources)
+# Run directory (flow_config.sh): physical_design (baseline) or
+# physical_design/runs/<RUN_TAG>; results/ and reports/ live below it.
+set RUN    $::env(PD_RUN_DIR)
+set RES    [file join $RUN results]
+set RPT    [file join $RUN reports]
 set DESIGN $::env(DESIGN)
 file mkdir $RES $RPT
+# Synthesis hand-off of the matching synthesis run
+set SYN     $::env(SYN_RUN_DIR)
+set NETLIST [file join $SYN outputs sa_top_syn_dft.v]
+set SCANDEF [file join $SYN outputs sa_top_scanDEF.scandef]
+puts "RUN_CONFIG tag=[expr {$::env(RUN_TAG) eq {} ? {baseline} : $::env(RUN_TAG)}] period=$::env(CLK_PERIOD) util=$::env(UTIL) mmmc=$::env(MMMC) syn=$SYN"
 
 # 4 cores of the 12 available; RAM (7.6 GB) is the real limit
 set_multi_cpu_usage -local_cpu 4
@@ -32,6 +40,20 @@ proc apply_dont_use {} {
         puts "WARNING: could not set dont_use on OAI32X1: $err"
     } else {
         puts "DONT_USE OAI32X1 = [get_db [get_db base_cells OAI32X1] .dont_use]"
+    }
+    apply_timing_mode
+}
+
+# MMMC=multi: OCV + CPPR from placement on, so pre-CTS / post-CTS
+# optimisation already sees the derated, multi-corner timing that signoff
+# uses (MMMC=base keeps v1.0: OCV switched on in 06_route only).
+# The flat +-5 % cell derate itself is in constraints/sa_top_ocv_derate.sdc
+# (part of every constraint mode, see mmmc.tcl).
+proc apply_timing_mode {} {
+    if {$::env(MMMC) eq "multi"} {
+        set_db timing_analysis_type ocv
+        set_db timing_analysis_cppr both
+        puts "TIMING_MODE ocv + cppr both (MMMC=multi)"
     }
 }
 

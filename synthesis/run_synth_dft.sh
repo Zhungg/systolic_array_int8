@@ -9,14 +9,18 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJ_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 source "$PROJ_ROOT/flow_config.sh" || exit 1
 
-RUN_DIR="$SCRIPT_DIR/dft_run"
+# synthesis/dft_run (baseline) or synthesis/runs/<SYN_TAG> (flow_config.sh)
+RUN_DIR="$SYN_RUN_DIR"
 
 # Avoid overwriting any previous DFT run/results.
 if [ -e "$RUN_DIR/outputs/sa_top_syn_dft.v" ] || [ -e "$RUN_DIR/test_scripts" ]; then
     echo "ERROR: $RUN_DIR already contains DFT outputs. Preserving existing results."
-    echo "Inspect/archive that directory, then choose a new RUN_DIR before retrying."
+    echo "Inspect/archive that directory, or choose a new RUN_TAG/SYN_TAG before retrying."
     exit 2
 fi
+
+# Period-specific SDCs (read by Genus here and by Innovus MMMC later)
+bash "$PROJ_ROOT/constraints/gen_sdc.sh" "$SDC_DIR" || exit 7
 
 # Preflight the scan flop in Liberty, functional Verilog model and physical LEF.
 if ! grep -q 'SDFFRHQX1' "$LIB_SLOW"; then

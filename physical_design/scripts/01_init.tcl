@@ -8,7 +8,7 @@ set_db init_ground_nets {VSS}
 
 read_mmmc [file join $PD scripts mmmc.tcl]
 read_physical -lef [list $::env(LEF_TECH) $::env(LEF_MACRO)]
-read_netlist [file join $ROOT synthesis dft_run outputs sa_top_syn_dft.v] -top $DESIGN
+read_netlist $NETLIST -top $DESIGN
 init_design
 
 # 45 nm process node (used by ALU_32b for extraction / route settings)

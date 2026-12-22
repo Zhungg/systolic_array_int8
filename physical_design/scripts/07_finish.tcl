@@ -52,6 +52,19 @@ if {[regexp {Total Power:\s+([0-9.eE+-]+)} $txt -> p_mw]} {
     puts "TOTAL_POWER_mW = $p_mw"
 }
 
+# ---- design statistics for scripts/collect_metrics.py ----
+if {[catch {
+    set fo [open [file join $RPT design_stats.txt] w]
+    puts $fo "die_bbox [lrange [join [get_db current_design .bbox]] 0 3]"
+    set n 0; set a 0.0
+    foreach c [get_db insts .base_cell.name] ar [get_db insts .area] {
+        if {[string match FILL* $c]} continue
+        incr n; set a [expr {$a + $ar}]
+    }
+    puts $fo "std_cells $n"
+    puts $fo "std_cell_area [format %.3f $a]"
+    close $fo
+} err]} { puts "WARNING design_stats: $err" }
 # ---- exports ----
 write_db $DB(final)
 

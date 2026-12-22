@@ -16,7 +16,10 @@ source [file join $::env(PROJ_ROOT) physical_design scripts common.tcl]
 read_db $DB(init)
 apply_dont_use
 
-create_floorplan -site CoreSite -core_density_size {1.0 0.60 6.0 6.0 6.0 6.0}
+# UTIL from flow_config.sh (default 0.60 = the value above)
+set util $::env(UTIL)
+puts "FLOORPLAN aspect 1.0 util $util"
+create_floorplan -site CoreSite -core_density_size [list 1.0 $util 6.0 6.0 6.0 6.0]
 check_floorplan
 
 # ---- collect port names by group (same regexp method as ALU_32b) ----
