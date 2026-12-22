@@ -204,6 +204,61 @@ Thực hiện ngày 2026-12-23. Log nằm ở `~/s0_tooltest` (ngoài repo).
   - `syn_trial.tcl` báo `error` ngay khi `$::dc::sdc_failed_commands` khác rỗng, để từ giờ không còn constraint nào bị bỏ qua một cách âm thầm.
 - **Bằng chứng.** Lần chạy lại không có SDC-202/209. File SDC của Genus có `set_max_delay 3.000 -from [get_clocks clk] -to [get_clocks pclk]`.
 
+## L-16. RTL v2: đường găng trong postproc qua 2 lần synth thử (đã sửa)
+
+- **Hiện tượng.**
+  - Trial 1 (arch0, 3.0 ns): slack chỉ còn 3 ps. Đường găng đi từ `u_core_cfg_reg[419]/CK` (trường S của cấu hình) tới `u_core_g_pp[7].u_pp_t_q_reg[49]/D` (P3). Các làn khác giống hệt, ví dụ `cfg_reg[398]` tới `g_pp[6]...t_q_reg[49]`.
+  - Trial 2, sau khi sửa trial 1 (arch0, 3.0 ns): slack tăng lên +0.4 ps, nhưng đường găng chuyển sang P4. Nó đi từ `u_core_cfg_reg[419]/CK` tới `u_core_u_outbuf_c_data_reg[255]/D`.
+- **Nguyên nhân.** Genus ngừng tối ưu ngay khi slack ≥ 0. Vì vậy slack ≈ 0 chỉ cho biết đây là đường dài nhất, chưa phải giới hạn của nó.
+  - Trial 1: bộ giải mã `rnd = S ? 1 << (S-1) : 0` (5 bit) nằm ngay trước bộ cộng 50 bit `t = pl + (ph << 8) + rnd`. Như vậy thời gian giải mã S bị cộng thẳng vào chuỗi carry.
+  - Trial 2: sau `r = t >>> S`, mạch cộng ZP trên đủ 51 bit rồi so sánh 51 bit hai lần với `lo` và `hi`. Bộ dịch, bộ cộng và bộ so sánh nối tiếp nhau trong cùng một chu kỳ.
+- **Cách sửa.**
+  - Trial 1: giải mã `rnd` một lần lúc commit cấu hình, trong `sa_core`. Đó là `rnd_c <= (s_new==0) ? 0 : (31'd1 << (s_new-1))`. Kết quả đưa vào postproc qua port `cfg_rnd[30:0]`. Đường dữ liệu không còn bộ giải mã.
+  - Trial 2: thay bằng clamp hẹp, cho kết quả trùng từng bit với `clamp(r + ZP, lo, 127)` trên đủ độ rộng:
+    - Nếu r nằm trong [−512, 511] thì cộng ZP trên 11 bit rồi clamp.
+    - Nếu r > 511 thì ra 127, vì r + ZP > 383.
+    - Nếu r < −512 thì ra lo, vì r + ZP < −385 < lo.
+    - Việc kiểm "r có vừa 10 bit không" chỉ là so sánh các bit dấu, chạy song song với bộ cộng 11 bit.
+  - Không thêm tầng pipeline nào, latency vẫn là 21 chu kỳ.
+- **Bằng chứng.**
+  - Smoke 27/27 PASS sau cả 2 lần sửa (3 arch × RDY 100/70/25 × 3 seed, so với golden model).
+  - Synth ở 2.4 ns (chặt hơn 20%): WNS clk = 0 cho cả 3 arch. Đường găng của arch0 chuyển sang P2 (`u_core/cfg_reg[383]/CK` tới `u_core/g_pp[6].u_pp/pl_q_reg[34]/D`), tức là khâu nhân `s*M[7:0]`, không còn nằm ở decode hay clamp.
+
+## L-17. SDC v2: giới hạn CDC quá chặt làm pclk trượt −295 ps (đã sửa)
+
+- **Hiện tượng.** Ở trial 2.4 ns, nhóm pclk có WNS −295 ps và TNS −9368.2 ps, giống nhau ở cả 3 arch. Đường găng đi từ `u_core/perf_snap_reg[36]/CK` (domain clk) tới port `PRDATA[4]` (domain pclk). Ở 3.0 ns, cùng đường đó vẫn còn +134 ps.
+- **Nguyên nhân.** Bản đầu của `gen_sdc_v2.sh` đặt `set_max_delay` cho cả 2 hướng CDC bằng chu kỳ nhỏ hơn (min(clk, pclk) = 2.4 ns). Đường clk tới PRDATA còn phải trừ output delay của pclk là 2.0 ns (20% của 10 ns), nên chỉ còn 0.4 ns cho flop, mux đọc và buffer. Đây là constraint sai, không phải lỗi thiết kế. Handshake toggle bảo đảm bus quasi-static ổn định ít nhất 2 chu kỳ của domain đích trước khi được lấy mẫu.
+- **Cách sửa.** Giới hạn CDC lấy bằng 1 chu kỳ của domain **đích**: clk tới pclk là 10.0 ns, pclk tới clk là 2.4 ns. Bản SDC cho STA vẫn giữ `-datapath_only`.
+- **Bằng chứng.** Chạy lại `trial_a0_p2p4` với SDC mới (`set_max_delay 10.0 -from [get_clocks clk] -to [get_clocks pclk]`, `set_max_delay 2.4 -from [get_clocks pclk] -to [get_clocks clk]`). Trong `qor.rpt`:
+  - pclk có critical path slack **+4288.0 ps**, clk 0.0 ps, TNS tổng 0.0, 0 violating path.
+  - Đường găng pclk giờ là `PADDR[7]` tới `PRDATA[6]` (thuần trong domain pclk). Mọi đường `perf_snap` tới `PRDATA` đều có slack lớn hơn mức này.
+  - Area 141468 µm², power 5.99 mW, gần như không đổi so với 141811 µm² ở bản SDC cũ.
+- **Ghi chú.** Đường này vẫn là logic tổ hợp trên đường crossing (mux PRDATA đọc thẳng `perf_snap` của domain clk). Tool CDC sẽ cảnh báo. Đề xuất ở S3: chép snapshot sang thanh ghi trong domain PCLK sau khi có ack.
+
+## L-18. Script tổng hợp kết quả synth đọc nhầm chu kỳ thành WNS (đã sửa)
+
+- **Hiện tượng.** Sau khi chạy lại L-17, CSV ghi `wns_clk_ps = 2400.0` và `wns_pclk_ps = 10000.0`, đúng bằng chu kỳ của 2 clock.
+- **Nguyên nhân.** `qor.rpt` của Genus 23.1 có bảng `Clock  Period` (`clk 2400.0`, `pclk 10000.0`) đặt **trước** bảng slack theo cost group. Lệnh `awk '$1=="clk" {print $2; exit}'` gặp dòng của bảng chu kỳ trước nên lấy nhầm.
+- **Cách sửa.** Chỉ đọc các dòng nằm sau tiêu đề `Path Slack`: `awk '/Path Slack/ {f=1} f && $1=="clk" {print $2; exit}'`. Dòng CSV của run này được sửa lại bằng chính lệnh parse mới, không gõ tay.
+- **Bằng chứng.** Parse lại cho ra `wns=0.0 wnsp=4288.0`, khớp với `qor.rpt`. Đã kiểm lại các CSV cũ (`keep_*`): chúng lấy WNS từ `timing_clk.rpt` nên không bị lỗi này. Đọc lại `qor.rpt` cũ cho ra clk 0.0 và pclk −295.4 ở 2.4 ns, clk 0.4 / 0.6 / 0.1 ở 3.0 ns, khớp với bảng bên dưới.
+- **Bài học.** Mọi số đưa vào báo cáo cần được đối chiếu với report gốc ít nhất 1 lần. Một con số "đẹp bất thường" (slack bằng đúng chu kỳ) là dấu hiệu parse sai.
+
+## S2: bảng synth thử MAC_ARCH (Genus 23.1, effort high, slow 0.9 V, SVT, không DFT, wireload `<none>`)
+
+| Run | Arch | Chu kỳ | WNS clk (ps) | Cell | Seq | Area (µm²) | Power (mW) | Flop có gating |
+|---|---|---|---|---|---|---|---|---|
+| trial_a0_p3p0 | 0 | 3.0 | 0 | 49209 | 8499 | 129334 | 4.43 | 99.44% |
+| trial_a1_p3p0 | 1 | 3.0 | +1 | 49002 | 9035 | 132700 | 4.54 | 99.48% |
+| trial_a2_p3p0 | 2 | 3.0 | 0 | 46083 | 10075 | 136133 | 4.59 | 99.53% |
+| trial_a0_p2p4 | 0 | 2.4 | 0 | 59444 | 8761 | 141811 | 5.99 | 98.22% |
+| trial_a1_p2p4 | 1 | 2.4 | 0 | 60793 | 9297 | 146666 | 6.28 | 98.32% |
+| trial_a2_p2p4 | 2 | 2.4 | 0 | 57962 | 10337 | 150972 | 6.19 | 98.50% |
+| trial_a0_p2p4 (SDC mới) | 0 | 2.4 | 0 (pclk +4288) | 59241 | 8761 | 141468 | 5.99 | 98.22% |
+
+- Các dòng 3.0 ns dùng P4 cũ (trước khi sửa clamp hẹp). Các dòng 2.4 ns trước dòng cuối dùng SDC CDC cũ (L-17, pclk −295 ps). Cả hai điều này không ảnh hưởng nhóm clk. Dòng cuối là bản chạy lại xác nhận L-17.
+- **Quyết định D3 = arch0.** Cả 3 arch đều đạt timing ở 2.4 ns. Arch1 và arch2 không có thêm slack nào đáng kể (đường PE chỉ hơn +3 ps), trong khi arch0 nhỏ hơn arch2 6.1% area và thấp hơn arch1 4.6% power. Arch2 còn thêm khoảng 1.6k flop carry-save, nên chain scan cũng dài hơn.
+- Nguồn số: `synthesis/v2_runs/keep_*/trial_summary.csv` và `reports/qor.rpt`, `power.rpt`, `clock_gating.rpt` của từng run.
+
 ## Các phát hiện khác khi port
 
 - `gpdk045_v_6_0/soce/streamOut.map` của PDK chỉ map tới Metal9/Via8. Nếu dùng map này, ring và stripe M10/M11 sẽ mất khỏi GDS. Flow dùng `physical_design/config/streamOut_gpdk045*.map` (Metal10 = 152, Via9 = 151, Metal11 = 162, Via10 = 161, khớp `gpdk045.layermap` và `pvlDRC.rul`/`pvlLVS.rul`). Ring và stripe giữ ở M10/M11.

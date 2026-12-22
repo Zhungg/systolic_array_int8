@@ -18,7 +18,7 @@ ARCHS=${ARCHS:-"0 1 2"}
 OUTROOT=$PROJ_ROOT/synthesis/v2_runs
 mkdir -p "$OUTROOT"
 CSV=$OUTROOT/trial_summary.csv
-[ -f "$CSV" ] || echo "run,arch,period,wns_clk_ps,wns_pe_ps,tns_ps,cells,seq,area_um2,leak_w,internal_w,switching_w,total_w,cg_flops_pct,runtime_s" > "$CSV"
+[ -f "$CSV" ] || echo "run,arch,period,wns_clk_ps,wns_pclk_ps,wns_pe_ps,tns_ps,cells,seq,area_um2,leak_w,internal_w,switching_w,total_w,cg_flops_pct,runtime_s" > "$CSV"
 
 for a in $ARCHS; do
     tag=trial_a${a}_p${CLK_PERIOD/./p}
@@ -36,7 +36,10 @@ for a in $ARCHS; do
         echo "=== $tag FAILED rc=$rc"; grep -m5 -E '^Error|\*\*ERROR' logs/genus.log*; continue
     fi
     # parse reports (numbers come only from the tool reports; Genus uses ps)
-    wns=$(awk '/Slack:=/ {print $2; exit}' reports/timing_clk.rpt)
+    # qor.rpt lists a "Clock Period" table (clk 2400.0 ...) before the cost
+    # group slack table: only read rows after the "Path Slack" header
+    wns=$(awk '/Path Slack/ {f=1} f && $1=="clk" {print $2; exit}' reports/qor.rpt)
+    wnsp=$(awk '/Path Slack/ {f=1} f && $1=="pclk" {print $2; exit}' reports/qor.rpt)
     pe=$(awk '/Slack:=/ {print $2; exit}' reports/timing_pe.rpt 2>/dev/null)
     tns=$(awk '$1=="Total" && NF==3 {print $2; exit}' reports/qor.rpt)
     cells=$(awk '/Leaf Instance Count/ {print $NF; exit}' reports/qor.rpt)
@@ -44,7 +47,7 @@ for a in $ARCHS; do
     area=$(awk '/^Total Cell Area/ {print $NF; exit}' reports/qor.rpt)
     read leak intl sw tot < <(awk '/^ *Subtotal/ {print $2, $3, $4, $5; exit}' reports/power.rpt)
     cg=$(awk '/Total Gated Flip-flops/ {print $(NF-1); exit}' reports/clock_gating.rpt)
-    echo "$tag,$a,$CLK_PERIOD,$wns,$pe,$tns,$cells,$seq,$area,$leak,$intl,$sw,$tot,$cg,$((t1-t0))" >> "$CSV"
+    echo "$tag,$a,$CLK_PERIOD,$wns,$wnsp,$pe,$tns,$cells,$seq,$area,$leak,$intl,$sw,$tot,$cg,$((t1-t0))" >> "$CSV"
     echo "=== $(date '+%F %T') done $tag wns=${wns}ps pe=${pe}ps area=$area ($((t1-t0)) s)"
     cd "$PROJ_ROOT"
 done
