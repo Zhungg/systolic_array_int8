@@ -175,6 +175,35 @@ Thực hiện ngày 2026-12-23. Log nằm ở `~/s0_tooltest` (ngoài repo).
 - **Cách sửa.** Theo đồng ý của chủ máy, chỉ `export SNPSLMD_LICENSE_FILE=27080@<license_server>` trong script của flow, sau `source ~/.bashrc`. Không sửa `~/.bashrc`.
 - **Bằng chứng.** `lmstat -c 27080@<license_server>` báo `license server UP`. vcs/simv/urg/pt_shell/fm_shell/dc_shell đều trả rc=0.
 
+## L-13. RTL v2: `always @(*)` gán hằng số không bao giờ chạy, output thành X (đã sửa)
+
+- **Hiện tượng.** Khi elaborate bằng Xcelium (`MAC_ARCH` 0 và 1), xuất hiện 64 lần `xmelab: *W,STARMT (... sa_pe.v ...): This @* expands to empty list, will never wake up.`
+- **Nguyên nhân.** `always @(*) ps_c_out = {ACC_W{1'b0}};` không có tín hiệu nào trong danh sách nhạy, nên khi mô phỏng block này không bao giờ chạy. Kết quả là `ps_c_out` giữ X suốt quá trình mô phỏng, trong khi synthesis vẫn ra hằng 0. Đây là một kiểu lệch giữa RTL sim và netlist.
+- **Cách sửa.** Đổi port thành `output wire` và gán bằng `assign ps_c_out = ...;`. Với `MAC_ARCH = 2`, dùng thanh ghi nội `psc_q` rồi `assign`.
+- **Bằng chứng.** Elaborate bằng Xcelium cho cả 3 arch: 0 warning. VCS `+lint=all`: chỉ còn `Lint-[UI]` cho `ps_c_in`, vì port này không dùng ở arch 0/1, đúng như thiết kế.
+
+## L-14. Genus: preserve flop đồng bộ CDC trước khi map bị từ chối (đã sửa)
+
+- **Hiện tượng.**
+  - `set_db <flop> .preserve true` ngay sau `elaborate` bị lỗi `Cannot preserve unmapped leaf instance. [TUI-210]`.
+  - Chuyển sang đặt trên hinst thì bị `Cannot preserve partially mapped hierarchical instance. [TUI-214]`.
+  - Đặt `.boundary_opto` trên hinst thì bị `Unrecognized attribute. [TUI-183]`.
+- **Nguyên nhân.** Ở Genus 23.1, `preserve` chỉ áp được cho cell đã map. `boundary_opto` là attribute của `module`, không phải của `hinst`. Đã xác nhận bằng `get_db attributes *boundary*`.
+- **Cách sửa.**
+  - Trước khi synth, đặt `hinst .ungroup_ok false` và `module .boundary_opto false` cho `sa_sync2*` và `sa_rst_sync*`.
+  - Sau `syn_map`, đặt `.preserve true` cho các flop `sync_ff*` và `rst_ff*`.
+- **Bằng chứng.** Log có `SYNC_HINSTS = 9` và không còn lỗi TUI-*.
+
+## L-15. Genus bỏ qua `set_max_delay -datapath_only` mà vẫn chạy tiếp (đã sửa)
+
+- **Hiện tượng.** `read_sdc` báo `A command argument did not match ... '-datapath_only'. [TUI-64]` và `Could not interpret SDC command. [SDC-202]`. Hai lệnh CDC bị bỏ qua, nhưng `read_sdc` chỉ in `Warning ... [SDC-209]` rồi synthesis vẫn chạy tiếp. Nếu không đọc kỹ log thì các path giữa clk và pclk sẽ bị time như hai clock đồng bộ, và số liệu thu được là sai.
+- **Nguyên nhân.** Genus 23.1 không hỗ trợ option `-datapath_only`. Innovus, Tempus và PrimeTime thì có.
+- **Cách sửa.**
+  - `gen_sdc_v2.sh` thêm biến `SDC_TOOL=genus` để sinh `set_max_delay` không có `-datapath_only`. Khi synth, clock là ideal, nên kết quả tương đương.
+  - Bản SDC cho STA vẫn giữ `-datapath_only`.
+  - `syn_trial.tcl` báo `error` ngay khi `$::dc::sdc_failed_commands` khác rỗng, để từ giờ không còn constraint nào bị bỏ qua một cách âm thầm.
+- **Bằng chứng.** Lần chạy lại không có SDC-202/209. File SDC của Genus có `set_max_delay 3.000 -from [get_clocks clk] -to [get_clocks pclk]`.
+
 ## Các phát hiện khác khi port
 
 - `gpdk045_v_6_0/soce/streamOut.map` của PDK chỉ map tới Metal9/Via8. Nếu dùng map này, ring và stripe M10/M11 sẽ mất khỏi GDS. Flow dùng `physical_design/config/streamOut_gpdk045*.map` (Metal10 = 152, Via9 = 151, Metal11 = 162, Via10 = 161, khớp `gpdk045.layermap` và `pvlDRC.rul`/`pvlLVS.rul`). Ring và stripe giữ ở M10/M11.

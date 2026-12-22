@@ -66,3 +66,4 @@ core.*
 Thumbs.db
 .lec_*.do
 build/
+synthesis/v2_runs/

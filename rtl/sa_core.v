@@ -236,6 +236,7 @@ module sa_core #(
     wire [N*32-1:0] cfg_bias  = cfg[0 +: N*32];
     wire [N*21-1:0] cfg_scale = cfg[N*32 +: N*21];
     wire [7:0]      cfg_zp    = cfg[N*53 +: 8];
+    wire [N*21-1:0] shd_scale = cfg_shadow_a[N*32 +: N*21];   // shadow (being applied)
     wire            cfg_relu  = cfg[N*53 + 8];
     wire            cfg_byp   = cfg[N*53 + 9];
 
@@ -247,6 +248,14 @@ module sa_core #(
 
     generate
         for (c = 0; c < N; c = c + 1) begin : g_pp
+            // rounding constant decoded once per commit (static afterwards)
+            wire [4:0]  s_new = shd_scale[c*21 + 16 +: 5];
+            reg  [30:0] rnd_c;
+            always @(posedge clk or negedge rst_n) begin
+                if (!rst_n)         rnd_c <= 31'd0;
+                else if (cfg_apply) rnd_c <= (s_new == 5'd0) ? 31'd0 : (31'd1 << (s_new - 5'd1));
+            end
+
             sa_postproc #(.ACC_W(ACC_W), .OUT_W(OUT_W)) u_pp (
                 .clk        (clk),
                 .rst_n      (rst_n),
@@ -256,6 +265,7 @@ module sa_core #(
                 .cfg_bias   (cfg_bias[c*32 +: 32]),
                 .cfg_mult   (cfg_scale[c*21 +: 16]),
                 .cfg_shift  (cfg_scale[c*21 + 16 +: 5]),
+                .cfg_rnd    (rnd_c),
                 .cfg_zp     (cfg_zp),
                 .cfg_relu   (cfg_relu),
                 .cfg_bypass (cfg_byp),

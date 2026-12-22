@@ -7,6 +7,9 @@
 //   P2 : pl  = s * M[7:0],  ph = s * M[15:8]            (two 33x9 products)
 //        byp = sat32(s), ReLU -> max(byp, 0)            (BYPASS result)
 //   P3 : t   = pl + (ph << 8) + rnd,  rnd = S ? 1 << (S-1) : 0
+//        (rnd is decoded once per commit in sa_core: cfg_rnd. Decoding it
+//         here from S put a 5-bit decoder in front of the 50-bit adder,
+//         the critical path of the first synthesis trial)
 //   P4 : (combinational, registered by sa_outbuf)
 //        y8  = clamp((t >>> S) + ZP, lo, 127),  lo = ReLU ? ZP : -128
 //        y   = BYPASS ? byp : sign-extended y8
@@ -31,6 +34,7 @@ module sa_postproc #(
     input  wire [31:0]             cfg_bias,   // signed
     input  wire [15:0]             cfg_mult,   // unsigned M
     input  wire [4:0]              cfg_shift,  // S
+    input  wire [30:0]             cfg_rnd,    // S ? 1 << (S-1) : 0 (pre-decoded)
     input  wire [7:0]              cfg_zp,     // signed
     input  wire                    cfg_relu,
     input  wire                    cfg_bypass,
@@ -90,12 +94,11 @@ module sa_postproc #(
 
     wire signed [TW-1:0] pl_x = {{(TW-PW){pl_q[PW-1]}}, pl_q};
     wire signed [TW-1:0] ph_x = {ph_q, 8'd0};      // PW + 8 = TW, no extension needed
-    wire        [TW-1:0] rnd  = (cfg_shift == 5'd0) ? {TW{1'b0}} :
-                                ({{(TW-1){1'b0}}, 1'b1} << (cfg_shift - 5'd1));
+    wire signed [TW-1:0] rnd  = {{(TW-31){1'b0}}, cfg_rnd};
 
     always @(posedge clk) begin
         if (en && v2) begin
-            t_q    <= pl_x + ph_x + $signed(rnd);
+            t_q    <= pl_x + ph_x + rnd;
             byp3_q <= byp2_q;
         end
     end
@@ -104,11 +107,21 @@ module sa_postproc #(
     // P4 (combinational): shift, zero point, clamp
     //-------------------------------------------------------------------------
     wire signed [TW-1:0] r    = t_q >>> cfg_shift;
-    wire signed [TW:0]   rz   = {r[TW-1], r} + {{(TW-7){cfg_zp[7]}}, cfg_zp};
-    wire signed [TW:0]   lo   = cfg_relu ? {{(TW-7){cfg_zp[7]}}, cfg_zp}
-                                         : -{{(TW-7){1'b0}}, 8'd128};
-    wire signed [TW:0]   hi   = {{(TW-7){1'b0}}, 8'd127};
-    wire signed [TW:0]   yc   = (rz < lo) ? lo : (rz > hi) ? hi : rz;
+
+    // Narrow clamp (bit-exact with clamp(r + ZP, lo, 127) on the full width):
+    //   r in [-512, 511]  -> 11-bit add of ZP, then clamp
+    //   r >  511          -> r + ZP > 383 > 127        -> 127
+    //   r < -512          -> r + ZP < -385 < lo (>= -128) -> lo
+    // Replaces a 51-bit add + two 51-bit compares (critical path of trial 2).
+    localparam integer KW = 10;                       // r kept in KW bits
+    wire                 r_neg   = r[TW-1];
+    wire                 r_fits  = (r[TW-1:KW-1] == {(TW-KW+1){r_neg}});
+    wire signed [KW:0]   rz      = {r[KW-1], r[KW-1:0]} + {{(KW-7){cfg_zp[7]}}, cfg_zp};
+    wire signed [KW:0]   lo      = cfg_relu ? {{(KW-7){cfg_zp[7]}}, cfg_zp}
+                                            : -{{(KW-7){1'b0}}, 8'd128};
+    wire signed [KW:0]   hi      = {{(KW-7){1'b0}}, 8'd127};
+    wire signed [KW:0]   yc      = !r_fits ? (r_neg ? lo : hi) :
+                                   (rz < lo) ? lo : (rz > hi) ? hi : rz;
     wire        [7:0]    y8   = yc[7:0];
 
     assign y     = cfg_bypass ? byp3_q[OUT_W-1:0] : {{(OUT_W-8){y8[7]}}, y8};
