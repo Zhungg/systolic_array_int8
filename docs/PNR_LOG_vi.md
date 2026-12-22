@@ -1,0 +1,100 @@
+# Nhật ký PnR – lỗi gặp phải và cách sửa
+
+Sổ này ghi các lỗi theo mẫu **Hiện tượng → Nguyên nhân → Cách sửa → Bằng chứng**. Mọi con số đều lấy từ log và report của chính lần chạy được ghi.
+
+## Môi trường
+
+| Mục | Lab (v1.0-lab) | Alma (WSL2, từ 2026-12-22) |
+|---|---|---|
+| Innovus | 20.10-p004_1 | 23.11-s109_1 (`innovus23`) |
+| Genus | 20.10 | 23.11-s100_1 |
+| Modus | 20.1 | 20.1 |
+| Xcelium | — | 23.09-s007 |
+| Conformal LEC | — | 23.2 |
+| PDK | `/eda/PDK` | `~/PDK/GPDK45` (chỉ đọc) |
+| Cell model GLS/LEC | `counter_design_database_45nm` (lab) | `gsclib045/verilog/slow_vdd1v0_basicCells.v` |
+
+## Baseline 200 MHz chạy lại trên Alma (`runs/baseline_200_alma`)
+
+| Hạng mục | Alma | Lab |
+|---|---|---|
+| Genus cell / area (µm²) | 19045 / 72142.232 | 18358 / 72262.616 |
+| Genus slack | +0.838 ns | — |
+| Setup WNS post-route = signoff (FUNC_SETUP_VIEW) | +0.493 ns, TNS 0 | +0.634 ns |
+| Hold WNS (FUNC_HOLD_VIEW) | +0.006 ns, TNS 0 | +0.012 ns |
+| DRV (cap/tran/fanout/length) | 0 | 0 |
+| Density sau route / sau filler | 61.626% / 100% | — / 100% |
+| Overflow global route | 0.09% H + 0.22% V | 0.03% H + 0.12% V |
+| DRC / antenna / connectivity / check_place | sạch | sạch |
+| Power (vectorless) | 6.5165 mW | 6.9290 mW |
+| IR tĩnh max (VDD) | 1.446 mV | 1.526 mV |
+| GLS: syn, route zero-delay, route SDF fast | PASS | PASS (syn) |
+| GLS: route SDF slow | data errors 0, reset errors 1 (xem L-06) | chưa từng chạy |
+| ATPG | chưa chạy được (xem L-03) | 99.99% |
+
+Thời gian chạy trên Alma: synth 297 s, PnR 01–04 khoảng 6 phút, 05 347 s, 06 286 s, 07 123 s, 08 269 s.
+
+---
+
+## L-01. `05_cts`: IMPCCOPT-2440 khi port sang Innovus 23.1
+
+- **Hiện tượng.** Stage 05 dừng sau 45 s:
+  `**ERROR: (IMPCCOPT-2440): The input db is PODv2. Please try clock_opt_design.`
+- **Nguyên nhân.** Từ Innovus 23.1, DB do `place_opt_design` ghi ra có định dạng PODv2. Trên DB PODv2, `ccopt_design` không còn được phép chạy. Script lab dùng `ccopt_design`, vốn chạy được trên 20.10.
+- **Cách sửa.** Trong `05_cts.tcl`, đổi `ccopt_design -check_cts_config` và `ccopt_design` thành `clock_opt_design -check_cts_config` và `clock_opt_design`. Phần còn lại giữ nguyên để kết quả so được với baseline. Lệnh `clock_opt_design` gồm CTS, route clock và opt post-CTS.
+- **Bằng chứng.** `logs/05_cts.log` (lỗi) và `logs/05_cts.log1` (0 `**ERROR`, có `STAGE_05_CTS_DONE` ở dòng 5928).
+
+## L-02. `run_pnr.sh` báo FAIL giả do đọc nhầm log cũ
+
+- **Hiện tượng.** Sau khi sửa L-01, `run_pnr.sh 05` vẫn in `*** 05_cts FAILED`, dù CTS đã chạy xong.
+- **Nguyên nhân.** Innovus không bao giờ ghi đè log. Khi `logs/05_cts.log` đã có, lần chạy sau ghi sang `05_cts.log1`, `.log2`... Script lại grep `STAGE_05_.*_DONE` trong `05_cts.log`, tức log cũ của lần fail.
+- **Cách sửa.** `run_pnr.sh` chọn log mới nhất bằng `ls -t logs/$name.log logs/$name.log[0-9]*`, rồi in tên log đã kiểm.
+- **Bằng chứng.** `logs/05_cts.log1:5928: STAGE_05_CTS_DONE`.
+- **Giả thuyết, chưa kiểm chứng.** Lần chạy đầu ở lab (`pnr.out`) fail ở `06_route` với 4 error, và log đó bị lần chạy sau (`pnr_run2.out`) ghi đè. Rất có thể đó cũng là cùng cơ chế log cũ/mới này.
+
+## L-03. ATPG Modus 20.1 trên Alma (chưa xong)
+
+| Lần | Cách chạy | Kết quả |
+|---|---|---|
+| 1 | `run_atpg.sh` (wrapper `~/bin/modus`, env `~/.bashrc`) | `ERROR (TDA-011): Failed to obtain a license ... Modus_common_ui (1)`. `CDS_LIC_FILE` không có `modus.lic`. |
+| 2 | `source ~/modus_env.sh` rồi `run_atpg.sh` | Vẫn TDA-011. `run_atpg.sh` source `flow_config.sh`, file này nạp lại `~/.bashrc` (vì `xrun` không có trong PATH của modus_env) nên mất `modus.lic`. |
+| 3 | `flow_config.sh` rồi `modus_env.sh` | License qua. Lỗi `invalid command name "create_app"` (`~/.testderc` dòng 12, `package require Methodology`). |
+| 4 | `env -i` + `modus_env.sh` | Qua `create_app`. Lỗi `line 17: ... can't read "option": no such variable` (`set_option stdout summary`). Modus đứng ở prompt 47 phút. |
+| 5 | `unset DISPLAY` + `modus_env.sh` | Giống lần 4. `DISPLAY` có sẵn (WSLg) khiến `modus_env.sh` không bật `CDS_ET_LOAD_NODISPLAY_FRAMEWORK`, đó là nguyên nhân của `create_app`. |
+| 6 | Như lần 5, chạy bản script đã bỏ `set_option`, `set_db stop_on_severity`, `-messagecounteach` | Lỗi `line 28: ... invalid command name "get_parse_style"` (`build_model`). |
+| 7 | `modus_env.sh` (license) + wrapper `~/bin/modus` | `create_app` |
+
+- **Kết luận tạm thời.** License đã giải quyết được. Vấn đề còn lại là framework Tcl của Modus 20.1 nạp không đầy đủ khi chạy batch trên Alma. Chế độ NODISPLAY thiếu các lệnh `set_option` và `get_parse_style`. Chế độ có DISPLAY thì thiếu `create_app`. Lỗi không nằm ở script do Genus sinh ra: dòng `set_option stdout summary` có sẵn trong script lab, và lab chạy được.
+- **Đã làm.** `run_atpg.sh` mới: không source `flow_config.sh`, `unset DISPLAY`, `source ~/modus_env.sh`, chạy bản script đã patch, có `timeout` để không treo ở prompt.
+- **Còn lại.** Cần cách khởi động Modus đã chạy được trên máy này.
+
+## L-04. LEC `sa_dft_lec.do` còn non-equivalent (có từ lab)
+
+- **Hiện tượng.** `Non-equivalent 72 + 848`. Golden có `Not-mapped 1122` DFF và `Unreachable 72`. Kèm `// Warning: Key point mapping is incomplete`. Lab cũng ra 72/846.
+- **Trạng thái.** Chưa xử lý (Phase 0, bước 4). Ở lab, bản dùng mapping của Genus (`sa_fvmap_dft_lec.do`) cho 5031 Equivalent.
+
+## L-05. SDF slow có 91% IOPATH bằng 0, GLS slow sai dữ liệu (lỗi có từ lab)
+
+- **Hiện tượng.** GLS route + SDF slow cho `*** TEST FAILED ***` với `data errors : 223`, sai từ row 1. Không có `Timing violation` nào. GLS SDF fast và GLS zero-delay đều PASS.
+- **Debug.**
+  1. Chạy lại với clock 20 ns: vẫn FAIL, giá trị sai giống hệt. Vậy lỗi không phải do timing.
+  2. Xem đường reg→`c_out` trong STA: arrival max 0.704 ns, dư xa nửa chu kỳ 2.5 ns mà TB dùng để lấy mẫu.
+  3. Thêm view hold ở corner slow (`FUNC_HOLD_SLOW_VIEW`): hold WNS +0.213 ns, không vi phạm.
+  4. So VCD giữa slow và fast, lấy mẫu giữa chu kỳ. Net lệch đầu tiên là `u_array_g_row[0].g_col[7].u_pe_w_bank0_reg[0].Q` tại 119 ns.
+  5. Ở slow, `w_q_reg[56].CK` lên lúc 110.128 ns và Q đổi cũng lúc 110.128 ns (clk→Q = 0). D của flop thu, qua MX2, cũng đổi lúc 110.128 ns, trước CK của nó (110.134 ns). Kết quả là hold race trong mô phỏng.
+  6. Trong `sa_top_postroute_slow.sdf` có 53145/58492 IOPATH bằng `(0.000:0.000:0.000) (0.000:0.000:0.000)`, toàn bộ là cell datapath (ADDFX1, OAI22X1, MX2XL...). File SDF fast thì không có dòng nào như vậy.
+- **Nguyên nhân.** `write_sdf -gate_level_sim_model` trong `07_finish.tcl`. Thử 7 biến thể `write_sdf` trên DB final: chỉ những biến thể có cờ này mới cho ra IOPATH = 0 (53145). Bỏ đúng cờ này thì còn 0. Cờ này chỉ gây lỗi khi xuất với setup view. SDF slow của lab (Innovus 20.10) cũng có 50672 IOPATH bằng 0, nhưng lỗi bị che vì lab chưa từng chạy GLS route với SDF slow.
+- **Cách sửa.** Bỏ `-gate_level_sim_model`. Đổi `-recompute_delaycal -recompute_parallel_arcs` (deprecated, có cảnh báo `TCLCMD-1465`) thành `-recompute_delay_calc`.
+- **Bằng chứng sau khi sửa.** Cả 2 SDF đều có 0 IOPATH bằng 0. GLS slow: `data errors : 0`.
+
+## L-06. GLS SDF slow: `reset errors : 1` (ghi nhận, không sửa TB)
+
+- **Hiện tượng.** `[2067000] ERROR async reset did not clear outputs`.
+- **Nguyên nhân.** TB kéo `rst_n` xuống giữa 2 cạnh clock rồi kiểm sau `#0.5`. Thời gian đo được từ `rst_n` xuống đến khi `c_out`/`c_valid` về 0: **slow 1.475 ns, fast 0.391 ns**. Độ trễ gồm cây buffer reset (4774 flop), RN→Q và buffer output. STA không ràng buộc thời gian assert của reset bất đồng bộ.
+- **Quyết định.** Giữ TB nguyên vẹn và ghi nhận đây là giới hạn của TB. Hướng cải thiện về sau là ràng buộc hoặc buffer lại cây reset trong PnR.
+- **Ghi chú.** Có 157 vi phạm `$setuphold<hold>`, nằm ở t ≈ 2 ns (69 vi phạm, lúc khởi tạo X) và t ≈ 2067 ns (88 vi phạm, lúc assert reset). Không có vi phạm nào trên đường chức năng.
+
+## Các phát hiện khác khi port
+
+- `gpdk045_v_6_0/soce/streamOut.map` của PDK chỉ map tới Metal9/Via8. Nếu dùng map này, ring và stripe M10/M11 sẽ mất khỏi GDS. Flow dùng `physical_design/config/streamOut_gpdk045*.map` (Metal10 = 152, Via9 = 151, Metal11 = 162, Via10 = 161, khớp `gpdk045.layermap` và `pvlDRC.rul`/`pvlLVS.rul`). Ring và stripe giữ ở M10/M11.
+- `gsclib045/qrc/qx/gpdk045.tch` là file mã hóa, không kiểm được layer bên trong. Các `qrcTechFile` của `gpdk045_v_6_0` (typical/rcworst/rcbest) có `metal10_conn` và `metal11_conn`, sẽ dùng cho MMMC ở Phase 2.

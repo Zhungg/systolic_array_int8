@@ -16,8 +16,11 @@ if {[catch {set_db cts_target_max_transition_time 0.15} err]} {
 }
 
 create_clock_tree_spec            ;# same bare form as the lab / ALU_32b
-ccopt_design -check_cts_config
-ccopt_design
+# Innovus 23.1: a db written by place_opt_design is PODv2 and ccopt_design
+# stops with IMPCCOPT-2440 ("The input db is PODv2. Please try
+# clock_opt_design."). clock_opt_design = CTS + clock route + post-CTS opt.
+clock_opt_design -check_cts_config
+clock_opt_design
 
 set C [file join $RPT clock_tree post_cts]
 file mkdir $C

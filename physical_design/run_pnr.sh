@@ -27,10 +27,15 @@ run_stage() {
     name=$(basename "$f" .tcl)
     echo "=== $(date +%H:%M:%S) start $name"
     $INNOVUS -stylus -no_gui -batch -files "$f" -log "logs/$name" </dev/null 2>&1 | tail -5
-    if ! grep -q "STAGE_${n}_.*_DONE" "logs/$name.log" 2>/dev/null; then
-        echo "*** $name FAILED - see physical_design/logs/$name.log (grep -n ERROR)"
+    # Innovus never overwrites a log: a rerun writes logs/$name.log1, .log2 ...
+    # -> always check the newest one (an old .log would give a false verdict).
+    local log
+    log=$(ls -t logs/$name.log logs/$name.log[0-9]* 2>/dev/null | head -1)
+    if ! grep -q "STAGE_${n}_.*_DONE" "$log" 2>/dev/null; then
+        echo "*** $name FAILED - see physical_design/$log (grep -n ERROR)"
         exit 3
     fi
+    echo "=== log: physical_design/$log"
     echo "=== $(date +%H:%M:%S) done  $name"
 }
 

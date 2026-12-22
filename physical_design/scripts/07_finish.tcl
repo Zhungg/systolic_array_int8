@@ -71,10 +71,14 @@ puts "PG_NETLIST VSS connections = [regexp -all {\.VSS\(} $txt]"
 # so the MAXIMUM/MINIMUM choice in $sdf_annotate cannot pick a zero field.
 foreach {tag view} {slow FUNC_SETUP_VIEW fast FUNC_HOLD_VIEW} {
     if {[catch {
+        # NO -gate_level_sim_model: with a setup view it writes 53145 of the
+        # 58492 IOPATHs as (0.000:0.000:0.000) -> clk->Q = 0 in the slow GLS
+        # and a false hold race (Innovus 23.1; the 20.10 lab SDF had it too).
+        # -recompute_delay_calc replaces the deprecated -recompute_parallel_arcs.
         write_sdf $RES/sa_top_postroute_${tag}.sdf \
             -max_view $view -min_view $view -typical_view $view \
-            -target_application verilog -gate_level_sim_model \
-            -interconnect all -recompute_delaycal -recompute_parallel_arcs
+            -target_application verilog \
+            -interconnect all -recompute_delay_calc
     } err]} { puts "WARNING write_sdf ($tag): $err" }
 }
 
