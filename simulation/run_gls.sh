@@ -43,7 +43,7 @@ fi
 xrun -64bit -access +rwc -timescale 1ns/1ps $DEFS \
      -v $SIM_LIB_TIMING $NET $PROJ_ROOT/tb/tb_sa_top.v \
      -top tb_sa_top +NTILES=10 \
-     -l xrun.log
+     -l xrun.log </dev/null
 
 echo "------------------------------------------------------------ $RUN"
 grep -E "Annotation completed|No. of Pathdelays|No. of Tchecks" xrun.log sdf.log 2>/dev/null | head

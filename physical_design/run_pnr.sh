@@ -26,7 +26,7 @@ run_stage() {
     local name
     name=$(basename "$f" .tcl)
     echo "=== $(date +%H:%M:%S) start $name"
-    innovus -stylus -no_gui -batch -files "$f" -log "logs/$name" 2>&1 | tail -5
+    $INNOVUS -stylus -no_gui -batch -files "$f" -log "logs/$name" </dev/null 2>&1 | tail -5
     if ! grep -q "STAGE_${n}_.*_DONE" "logs/$name.log" 2>/dev/null; then
         echo "*** $name FAILED - see physical_design/logs/$name.log (grep -n ERROR)"
         exit 3

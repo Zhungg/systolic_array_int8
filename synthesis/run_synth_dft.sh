@@ -40,7 +40,7 @@ echo "Run directory: $RUN_DIR"
 mkdir -p "$RUN_DIR/logs" "$RUN_DIR/reports" "$RUN_DIR/outputs"
 cd "$RUN_DIR" || exit 1
 
-genus -no_gui -batch -files "$SCRIPT_DIR/genus_dft.tcl" -log logs/genus_dft 2>&1 | tee logs/genus_dft_console.log
+genus -no_gui -batch -files "$SCRIPT_DIR/genus_dft.tcl" -log logs/genus_dft </dev/null 2>&1 | tee logs/genus_dft_console.log
 genus_rc=${PIPESTATUS[0]}
 
 if [ "$genus_rc" -ne 0 ]; then

@@ -21,4 +21,4 @@ TMP=$(mktemp ./.lec_XXXXXX.do)
 trap 'rm -f "$TMP"' EXIT
 sed "s#@SIM_LIB_FUNC@#${SIM_LIB_FUNC}#" "$DO" > "$TMP"
 
-lec -64 -nogui -dofile "$TMP"
+lec -64 -nogui -dofile "$TMP" </dev/null
