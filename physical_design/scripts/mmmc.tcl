@@ -2,7 +2,7 @@
 #
 # MMMC=base  (v1.0, default): 1 RC corner (gsclib045 .tch), 4 views
 # MMMC=multi (Phase 2)      : rcworst / rcbest qrcTechFile of gpdk045_v_6_0
-#                             + flat +-5 % cell derate, 2 setup + 6 hold views
+#                             + flat +-5 % cell derate (common.tcl), 2 setup + 6 hold views
 #   setup : SS (0.90 V, 125 C) + rcworst              -> slowest data path
 #   hold  : FF (1.10 V,   0 C) + rcbest               -> fastest data path
 #           FF                 + rcworst              -> fast cells, slow clock wires
@@ -44,10 +44,8 @@ create_timing_condition -name TC_FAST \
 # --------------------------------------------------
 set func_sdc [list [file join $sdc sa_top_func.sdc] [file join $sdc sa_top_func_dft.sdc]]
 set scan_sdc [list [file join $sdc sa_top_scan.sdc]]
-if {$mmmc_mode eq "multi"} {
-    lappend func_sdc [file join $root constraints sa_top_ocv_derate.sdc]
-    lappend scan_sdc [file join $root constraints sa_top_ocv_derate.sdc]
-}
+# (the OCV derate is applied in common.tcl apply_timing_mode, not as SDC:
+#  Innovus ignores set_timing_derate in constraint-mode files, TCLCMD-1015)
 create_constraint_mode -name FUNC_MODE -sdc_files $func_sdc
 create_constraint_mode -name SCAN_MODE -sdc_files $scan_sdc
 

@@ -47,13 +47,18 @@ proc apply_dont_use {} {
 # MMMC=multi: OCV + CPPR from placement on, so pre-CTS / post-CTS
 # optimisation already sees the derated, multi-corner timing that signoff
 # uses (MMMC=base keeps v1.0: OCV switched on in 06_route only).
-# The flat +-5 % cell derate itself is in constraints/sa_top_ocv_derate.sdc
-# (part of every constraint mode, see mmmc.tcl).
+# Flat +-5 % cell derate on data and clock paths of every delay corner
+# (gsclib045 has no AOCV/LVF). It is applied here, not in an SDC:
+# Innovus 23.1 ignores set_timing_derate inside constraint-mode SDC files
+# (TCLCMD-1015 "not currently supported as a constraint ... SDC file").
 proc apply_timing_mode {} {
     if {$::env(MMMC) eq "multi"} {
         set_db timing_analysis_type ocv
         set_db timing_analysis_cppr both
-        puts "TIMING_MODE ocv + cppr both (MMMC=multi)"
+        set dcs [get_db delay_corners .name]
+        set_timing_derate -delay_corner $dcs -early 0.95 -cell_delay
+        set_timing_derate -delay_corner $dcs -late  1.05 -cell_delay
+        puts "TIMING_MODE ocv + cppr both, cell derate early 0.95 / late 1.05 on: $dcs"
     }
 }
 
