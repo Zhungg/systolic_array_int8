@@ -1,30 +1,33 @@
                           CONFORMAL (R)
-                   Version 19.10-p100 (03-May-2019) (64 bit executable)
-   Copyright (c) Cadence Design Systems, Inc., 1997-2019. All Rights Reserved
+                   Version 23.20-p100 (23-Nov-2023) (64 bit executable)
+   Copyright (c) Cadence Design Systems, Inc., 1997-2023. All Rights Reserved
 
 
 This program is proprietary and confidential information belonging to
 Cadence Design Systems, Inc., and may be used and disclosed only as authorized
 in a license agreement controlling such use and disclosure.
 
-// Warning: This version is 2736 days old. You can download the latest version from http://downloads.cadence.com.
+// Warning: This version is 1124 days old. You can download the latest version from http://downloads.cadence.com.
 
-CPU time     : 1.03    seconds
-Elapse time  : 1       seconds
-Memory usage : 304.44  M bytes
-// Command: read library /home/icer/LAB/RTLtoGDSII/counter_design_database_45nm/lib/slow_vdd1v0_basiccells.v -verilog -both
-// Parsing file /home/icer/LAB/RTLtoGDSII/counter_design_database_45nm/lib/slow_vdd1v0_basiccells.v ...
-// Warning: (RTL14.1) Fanout load of the signal is removed (occurrence:56)
-// Warning: (VLG5.5) Internal primitive is recognized (occurrence:120)
-// Warning: (VLG5.6) Named port association is ignored for primitive gate (occurrence:120)
-// Warning: (IGN7.1) trireg net is modeled as a latch to hold value (occurrence:1)
-// Warning: (HRC1.4) Module/entity is empty (blackboxed) (occurrence:1)
-// Note: (HRC3.5b) Open output port connection is detected (occurrence:80)
+CPU time     : 2.83    seconds
+Elapse time  : 0       seconds
+Memory usage : 70.59   M bytes
+// Command: read library /home/EDA/PDK/GPDK45/gsclib045_all_v4.8/gsclib045/verilog/slow_vdd1v0_basicCells.v -verilog -both
+// Parsing file /home/EDA/PDK/GPDK45/gsclib045_all_v4.8/gsclib045/verilog/slow_vdd1v0_basicCells.v ...
+// Warning: (RTL14.1) Fanout load of the signal is removed (occurrence:120)
+// Note: (VLG8) Buffer inserted (occurrence:1392)
+// Note: (VLG9.2) The `define macro is used (occurrence:14)
+// Warning: (UDP3.2) Primitive has unspecified term(s) (occurrence:4)
+// Warning: (DIR6.1) Ignored compiler directive is detected (occurrence:489)
+// Warning: (DIR6.2) Supported compiler directive is detected (occurrence:1020)
+// Note: (DIR6.3) Conditional compiler directive clause is effective (occurrence:14)
+// Warning: (HRC1.4) Module/entity is empty (blackboxed) (occurrence:2)
+// Warning: (HRC3.2a) Module/entity has no I/O ports (occurrence:9)
 // Warning: (HRC3.10b) An input port is declared, but it is not used. Module is empty (occurrence:1)
 // Note: Read VERILOG library successfully
-CPU time     : 1.94    seconds
-Elapse time  : 1       seconds
-Memory usage : 328.00  M bytes
+CPU time     : 3.35    seconds
+Elapse time  : 0       seconds
+Memory usage : 96.79   M bytes
 // Command: read design ../rtl/sa_pe.v ../rtl/sa_array.v ../rtl/sa_top.v -systemverilog -golden
 // Parsing file ../rtl/sa_pe.v ...
 // Parsing file ../rtl/sa_array.v ...
@@ -36,17 +39,18 @@ Memory usage : 328.00  M bytes
 // Warning: (RTL14) Signal has input but it has no output (occurrence:32)
 // Warning: (RTL14.1) Fanout load of the signal is removed (occurrence:136)
 // Warning: (DIR6.1) Ignored compiler directive is detected (occurrence:3)
+// Warning: (HRC3.16) A wire is declared, but not used in the module (occurrence:1)
 // Note: Read VERILOG design successfully
-CPU time     : 2.49    seconds
+CPU time     : 3.70    seconds
 Elapse time  : 1       seconds
-Memory usage : 337.79  M bytes
+Memory usage : 107.43  M bytes
 // Command: read design ../synthesis/dft_run/outputs/sa_top_syn_dft.v -verilog -revised
 // Parsing file ../synthesis/dft_run/outputs/sa_top_syn_dft.v ...
 // Revised root module is set to 'sa_top'
 // Note: Read VERILOG design successfully
-CPU time     : 7.45    seconds
-Elapse time  : 5       seconds
-Memory usage : 389.04  M bytes
+CPU time     : 7.07    seconds
+Elapse time  : 2       seconds
+Memory usage : 130.96  M bytes
 // Command: add pin constraints 0 SE -revised
 // Command: add ignored inputs  scan_in_0 scan_in_1 scan_in_2 scan_in_3 scan_in_4 scan_in_5 scan_in_6 scan_in_7 -revised
 // Command: add ignored outputs scan_out_0 scan_out_1 scan_out_2 scan_out_3 scan_out_4 scan_out_5 scan_out_6 scan_out_7 -revised
@@ -55,9 +59,9 @@ Memory usage : 389.04  M bytes
 // Modeling Golden ...
 // Processing Revised ...
 // Modeling Revised ...
-CPU time     : 8.92    seconds
-Elapse time  : 6       seconds
-Memory usage : 436.61  M bytes
+CPU time     : 7.71    seconds
+Elapse time  : 3       seconds
+Memory usage : 190.39  M bytes
 // Warning: Golden and Revised have different numbers of key points:
 // Golden  key points = 6359
 // Revised key points = 5173
@@ -88,9 +92,9 @@ Unmapped points   PI        Total
 Extra             8         8       
 ================================================================================
 // Warning: Key point mapping is incomplete
-CPU time     : 9.96    seconds
-Elapse time  : 7       seconds
-Memory usage : 436.61  M bytes
+CPU time     : 8.53    seconds
+Elapse time  : 4       seconds
+Memory usage : 198.76  M bytes
 // Command: add compared points -all
 // Warning: Golden has 1122 unmapped key points which will not be compared
 // 5031 compared points added to compare list
@@ -98,13 +102,13 @@ Memory usage : 436.61  M bytes
 ================================================================================
 Compared points      PO     DFF       Total   
 --------------------------------------------------------------------------------
-Equivalent           185    3928      4113    
+Equivalent           185    3926      4111    
 --------------------------------------------------------------------------------
-Non-equivalent       72     846       918     
+Non-equivalent       72     848       920     
 ================================================================================
-CPU time     : 14.41   seconds
-Elapse time  : 12      seconds
-Memory usage : 438.50  M bytes
+CPU time     : 10.29   seconds
+Elapse time  : 5       seconds
+Memory usage : 227.45  M bytes
 // Command: report verification
 ================================================================================
                             Verification Report
@@ -143,8 +147,8 @@ Primary outputs                              257                257
 
 State key points                            5968               4774
    Mapped                                   4774               4774
-      Equivalent               3928
-      Non-equivalent            846
+      Equivalent               3926
+      Non-equivalent            848
    Unmapped                                 1194                  0
       Unreachable                             72                  0
       Not-mapped                            1122                  0

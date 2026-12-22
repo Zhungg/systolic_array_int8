@@ -1,0 +1,208 @@
+xrun(64): 23.09-s007: (c) Copyright 1995-2024 Cadence Design Systems, Inc.
+TOOL:	xrun(64)	23.09-s007: Started on Dec 22, 2026 at 15:22:08 +07
+xrun
+	-64bit
+	-access +rwc
+	-timescale 1ns/1ps
+	+define+GLS
+	-v /home/EDA/PDK/GPDK45/gsclib045_all_v4.8/gsclib045/verilog/slow_vdd1v0_basicCells.v
+	/home/EDA/projects/systolic_array_int8/physical_design/results/sa_top_postroute.v
+	/home/EDA/projects/systolic_array_int8/tb/tb_sa_top.v
+	-top tb_sa_top
+	+NTILES=10
+	-l xrun.log
+
+   User defined plus("+") options:
+	+NTILES=10
+
+file: /home/EDA/projects/systolic_array_int8/physical_design/results/sa_top_postroute.v
+	module worklib.sa_top:v
+		errors: 0, warnings: 0
+file: /home/EDA/projects/systolic_array_int8/tb/tb_sa_top.v
+	module worklib.tb_sa_top:v
+		errors: 0, warnings: 0
+file: /home/EDA/PDK/GPDK45/gsclib045_all_v4.8/gsclib045/verilog/slow_vdd1v0_basicCells.v
+	module slow_vdd1v0_basicCells.ADDFX1:v
+		errors: 0, warnings: 0
+	module slow_vdd1v0_basicCells.ADDHX1:v
+		errors: 0, warnings: 0
+	module slow_vdd1v0_basicCells.AND2XL:v
+		errors: 0, warnings: 0
+	module slow_vdd1v0_basicCells.AO21X1:v
+		errors: 0, warnings: 0
+	module slow_vdd1v0_basicCells.AO21XL:v
+		errors: 0, warnings: 0
+	module slow_vdd1v0_basicCells.AO22X1:v
+		errors: 0, warnings: 0
+	module slow_vdd1v0_basicCells.AO22XL:v
+		errors: 0, warnings: 0
+	module slow_vdd1v0_basicCells.AOI211X1:v
+		errors: 0, warnings: 0
+	module slow_vdd1v0_basicCells.AOI211XL:v
+		errors: 0, warnings: 0
+	module slow_vdd1v0_basicCells.AOI21X1:v
+		errors: 0, warnings: 0
+	module slow_vdd1v0_basicCells.AOI22X1:v
+		errors: 0, warnings: 0
+	module slow_vdd1v0_basicCells.AOI2BB1X1:v
+		errors: 0, warnings: 0
+	module slow_vdd1v0_basicCells.AOI2BB1X2:v
+		errors: 0, warnings: 0
+	module slow_vdd1v0_basicCells.AOI32X1:v
+		errors: 0, warnings: 0
+	module slow_vdd1v0_basicCells.BUFX12:v
+		errors: 0, warnings: 0
+	module slow_vdd1v0_basicCells.BUFX2:v
+		errors: 0, warnings: 0
+	module slow_vdd1v0_basicCells.BUFX3:v
+		errors: 0, warnings: 0
+	module slow_vdd1v0_basicCells.BUFX4:v
+		errors: 0, warnings: 0
+	module slow_vdd1v0_basicCells.BUFX6:v
+		errors: 0, warnings: 0
+	module slow_vdd1v0_basicCells.CLKBUFX12:v
+		errors: 0, warnings: 0
+	module slow_vdd1v0_basicCells.CLKBUFX16:v
+		errors: 0, warnings: 0
+	module slow_vdd1v0_basicCells.CLKBUFX4:v
+		errors: 0, warnings: 0
+	module slow_vdd1v0_basicCells.CLKBUFX6:v
+		errors: 0, warnings: 0
+	module slow_vdd1v0_basicCells.CLKBUFX8:v
+		errors: 0, warnings: 0
+	module slow_vdd1v0_basicCells.CLKINVX4:v
+		errors: 0, warnings: 0
+	module slow_vdd1v0_basicCells.CLKINVX6:v
+		errors: 0, warnings: 0
+	module slow_vdd1v0_basicCells.CLKINVX8:v
+		errors: 0, warnings: 0
+	module slow_vdd1v0_basicCells.CLKMX2X2:v
+		errors: 0, warnings: 0
+	module slow_vdd1v0_basicCells.CLKXOR2X1:v
+		errors: 0, warnings: 0
+	module slow_vdd1v0_basicCells.CLKXOR2X2:v
+		errors: 0, warnings: 0
+	module slow_vdd1v0_basicCells.INVX1:v
+		errors: 0, warnings: 0
+	module slow_vdd1v0_basicCells.INVX2:v
+		errors: 0, warnings: 0
+	module slow_vdd1v0_basicCells.INVX3:v
+		errors: 0, warnings: 0
+	module slow_vdd1v0_basicCells.INVX4:v
+		errors: 0, warnings: 0
+	module slow_vdd1v0_basicCells.INVXL:v
+		errors: 0, warnings: 0
+	module slow_vdd1v0_basicCells.MX2X1:v
+		errors: 0, warnings: 0
+	module slow_vdd1v0_basicCells.MX2XL:v
+		errors: 0, warnings: 0
+	module slow_vdd1v0_basicCells.NAND2BX1:v
+		errors: 0, warnings: 0
+	module slow_vdd1v0_basicCells.NAND2X1:v
+		errors: 0, warnings: 0
+	module slow_vdd1v0_basicCells.NAND2X2:v
+		errors: 0, warnings: 0
+	module slow_vdd1v0_basicCells.NAND2XL:v
+		errors: 0, warnings: 0
+	module slow_vdd1v0_basicCells.NOR2BX1:v
+		errors: 0, warnings: 0
+	module slow_vdd1v0_basicCells.NOR2X1:v
+		errors: 0, warnings: 0
+	module slow_vdd1v0_basicCells.NOR2X2:v
+		errors: 0, warnings: 0
+	module slow_vdd1v0_basicCells.NOR2XL:v
+		errors: 0, warnings: 0
+	module slow_vdd1v0_basicCells.OAI211X1:v
+		errors: 0, warnings: 0
+	module slow_vdd1v0_basicCells.OAI21X1:v
+		errors: 0, warnings: 0
+	module slow_vdd1v0_basicCells.OAI21X2:v
+		errors: 0, warnings: 0
+	module slow_vdd1v0_basicCells.OAI21XL:v
+		errors: 0, warnings: 0
+	module slow_vdd1v0_basicCells.OAI221X1:v
+		errors: 0, warnings: 0
+	module slow_vdd1v0_basicCells.OAI22X1:v
+		errors: 0, warnings: 0
+	module slow_vdd1v0_basicCells.OAI22XL:v
+		errors: 0, warnings: 0
+	module slow_vdd1v0_basicCells.OAI2BB1X1:v
+		errors: 0, warnings: 0
+	module slow_vdd1v0_basicCells.OR2X1:v
+		errors: 0, warnings: 0
+	module slow_vdd1v0_basicCells.OR2XL:v
+		errors: 0, warnings: 0
+	module slow_vdd1v0_basicCells.SDFFRHQX1:v
+		errors: 0, warnings: 0
+	module slow_vdd1v0_basicCells.SDFFRHQX2:v
+		errors: 0, warnings: 0
+	module slow_vdd1v0_basicCells.XNOR2X1:v
+		errors: 0, warnings: 0
+	module slow_vdd1v0_basicCells.XNOR2X2:v
+		errors: 0, warnings: 0
+	module slow_vdd1v0_basicCells.XOR2XL:v
+		errors: 0, warnings: 0
+	primitive slow_vdd1v0_basicCells.altos_dff_r_err:v
+		errors: 0, warnings: 0
+	primitive slow_vdd1v0_basicCells.altos_dff_r:v
+		errors: 0, warnings: 0
+		Caching library 'worklib' ....... Done
+	Elaborating the design hierarchy:
+		Caching library 'worklib' ....... Done
+		Caching library 'slow_vdd1v0_basicCells' ....... Done
+	Top level design units:
+		tb_sa_top
+	Building instance overlay tables: .................... Done
+	Generating native compiled code:
+		worklib.sa_top:v <0x17c517dd>
+			streams:   0, words:     0
+		worklib.tb_sa_top:v <0x55390da0>
+			streams:  21, words: 57509
+		slow_vdd1v0_basicCells.SDFFRHQX2:v <0x07f618a3>
+			streams:   0, words:     0
+		slow_vdd1v0_basicCells.SDFFRHQX1:v <0x18dfb64c>
+			streams:   0, words:     0
+		slow_vdd1v0_basicCells.SDFFRHQX1:v <0x21fc3840>
+			streams:   0, words:     0
+	Building instance specific data structures.
+	Loading native compiled code:     .................... Done
+	Design hierarchy summary:
+		                     Instances  Unique
+		Modules:                 20110      62
+		UDPs:                     9548       2
+		Primitives:              76845       5
+		Timing outputs:          22628      57
+		Registers:                4829      59
+		Scalar wires:            33307       -
+		Expanded wires:            128       2
+		Always blocks:               1       1
+		Initial blocks:              3       3
+		Parallel blocks:             1       1
+		Cont. assignments:           0      74
+		Pseudo assignments:          9       -
+		Timing checks:           81158       -
+		Delayed tcheck signals:  19096    8409
+		Simulation timescale:      1ps
+	Writing initial simulation snapshot: worklib.tb_sa_top:v
+Loading snapshot worklib.tb_sa_top:v .................... Done
+xcelium> source /opt/eda/cadence/XCELUMMAIN2309/tools/xcelium/files/xmsimrc
+xcelium> run
+[TB] N=8 NTILES=10 SEED=1
+[TB] phase 1 (directed) done: 25 rows checked
+[TB] phase 2 (random) done: 195 rows checked
+[2070000] [TB] async reset test done
+--------------------------------------------------------
+ sa_top self-checking testbench summary
+--------------------------------------------------------
+   output rows checked : 220 (x 8 results)
+   rows still expected : 0
+   load/compute overlap: 57 cycles
+   bubbles injected    : 36
+   data errors         : 0
+   reset errors        : 0
+*** TEST PASSED ***
+--------------------------------------------------------
+Simulation complete via $finish(1) at time 2305 NS + 0
+/home/EDA/projects/systolic_array_int8/tb/tb_sa_top.v:390         $finish;
+xcelium> exit
+TOOL:	xrun(64)	23.09-s007: Exiting on Dec 22, 2026 at 15:22:20 +07  (total: 00:00:12)

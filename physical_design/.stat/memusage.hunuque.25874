@@ -1,0 +1,10 @@
+CMD: /opt/eda/cadence/DDI231/INNOVUS231/tools.lnx86/ssvtools/bin/64bit/voltus_rail -nhbPort 58951 -procInfoHost <license_server>:44315 -temp_directory_name /home/EDA/projects/systolic_array_int8/physical_design/innovus_temp_25418_64af80dd-370b-41d3-bd0f-ca9f3249e08c_<license_server>_EDA_vUjTzi -clienttimeout 3600 -machine <license_server> -port 44581 -hbPort 40601 -id 0 
+CWD: /home/EDA/projects/systolic_array_int8/physical_design
+PID: 25874
+Host: <license_server>
+Number of CPU(s): 12
+System total memory: 9944MB
+date_time max RSS memory(MB) RSS memory(MB) virtual memory(MB) shared memory(MB)
+2026-12-22 13:45:4 49 49 682 43
+2026-12-22 13:45:14 53 53 684 46
+end

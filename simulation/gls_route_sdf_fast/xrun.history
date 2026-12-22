@@ -1,0 +1,1 @@
+s1(22Dec2026:15:22:30):  xrun -64bit -access +rwc -timescale 1ns/1ps +define+GLS +define+SDF -v /home/EDA/PDK/GPDK45/gsclib045_all_v4.8/gsclib045/verilog/slow_vdd1v0_basicCells.v /home/EDA/projects/systolic_array_int8/physical_design/results/sa_top_postroute.v /home/EDA/projects/systolic_array_int8/tb/tb_sa_top.v -top tb_sa_top +NTILES=10 -l xrun.log 

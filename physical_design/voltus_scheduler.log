@@ -1,14 +1,14 @@
 * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
 *  Voltus Scheduler (RC extraction scheduler)
 *  Copyright 2013 Cadence Design Systems, Inc.
-*  Version: v20.10-p006_1 (04/14/2020 13:12:28)
-*  Excecutable: /opt/rh/INNOVUS201/tools.lnx86/ssvtools/bin/64bit/voltus_scheduler
-*  Command Line: -nt 4 -usecellid -session_file ./work/sfe.session -cmd ./work/voltus_scheduler.cmd 
-*  Run by icer on Sat Oct 31 05:40:41 2026
-*  Hostname: infect
+*  Version: v23.11-s057_1 (04/22/2024 08:34:21)
+*  Excecutable: /opt/eda/cadence/DDI231/INNOVUS231/tools.lnx86/ssvtools/bin/64bit/voltus_scheduler
+*  Command Line: -nt 4 -usecellid -session_file ./work/sfe.session -prev_session_file ./work/sfe.session.prev -cmd ./work/voltus_scheduler.cmd 
+*  Run by EDA on Tue Dec 22 15:18:34 2026
+*  Hostname: <license_server>
 * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
 
-Started Voltus Scheduler at 05:40:40 10/31/2026
+Started Voltus Scheduler at 15:18:32 12/22/2026
 
 Extraction option setup as:
 setenv gray_data NONE
@@ -16,19 +16,19 @@ setenv enable_cluster_overhang_via false
 setenv enable_dfm_mask_conflict_shape false
 Begin Preparing Data for Parasitic Extraction
  * Begin Load cell library
- * Ended Load cell library: (cpu=0:00:00, real=0:00:00, mem(process/total/peak)=12.19MB/4012.18MB/1079.51MB) TimeFromStart: 1.84s Mem: 12.11MB
+ * Ended Load cell library: (cpu=0:00:00, real=0:00:00, mem(process/total/peak)=27.15MB/6229.18MB/2556.41MB) TimeFromStart: 2.58s Mem: 27.15MB
 
  * Begin Pre-parse DEF and build hierachy
- * Ended Pre-parse DEF and build hierachy: (cpu=0:00:02, real=0:00:01, mem(process/total/peak)=37.97MB/4036.18MB/1105.54MB) TimeFromStart: 4.80s Mem: 37.95MB
+ * Ended Pre-parse DEF and build hierachy: (cpu=0:00:01, real=0:00:00, mem(process/total/peak)=60.02MB/6258.18MB/2589.27MB) TimeFromStart: 3.81s Mem: 60.02MB
 
  * Begin Flatten, partition and dump design
  * Begin Create cell name DB
- * Ended Create cell name DB: (cpu=0:00:04, real=0:00:01, mem(process/total/peak)=554.25MB/4807.61MB/1621.81MB) TimeFromStart: 6.41s Mem: 554.02MB
+ * Ended Create cell name DB: (cpu=0:00:01, real=0:00:00, mem(process/total/peak)=577.57MB/7797.60MB/3106.83MB) TimeFromStart: 4.50s Mem: 577.57MB
 
  * Begin Write cell name DB
- * Ended Write cell name DB: (cpu=0:00:00, real=0:00:00, mem(process/total/peak)=554.25MB/4807.61MB/1621.81MB) TimeFromStart: 6.44s Mem: 554.25MB
+ * Ended Write cell name DB: (cpu=0:00:00, real=0:00:00, mem(process/total/peak)=577.57MB/7797.60MB/3106.83MB) TimeFromStart: 4.51s Mem: 577.57MB
 
- * Ended Flatten, partition and dump design: (cpu=0:00:05, real=0:00:01, mem(process/total/peak)=554.36MB/4807.61MB/1621.92MB) TimeFromStart: 6.81s Mem: 554.25MB
+ * Ended Flatten, partition and dump design: (cpu=0:00:02, real=0:00:00, mem(process/total/peak)=576.20MB/7797.60MB/3106.83MB) TimeFromStart: 4.66s Mem: 576.20MB
 
 Extracting following DFM effects:
 MetalFill        : n/a
@@ -40,22 +40,22 @@ R(w,s) Effects   : n/a
 R(sw,st) Effects : n/a
 TC(w) Effects    : n/a
 Some effects indicate n/a because of non-availability of relevant input data (or) requested to be off.
-Ended Preparing Data for Parasitic Extraction: (cpu=0:00:10, real=0:00:05, mem(process/total/peak)=28.31MB/4807.58MB/1621.92MB)
+Ended Preparing Data for Parasitic Extraction: (cpu=0:00:04, real=0:00:02, mem(process/total/peak)=41.19MB/7797.60MB/3106.83MB)
 
-Finished Voltus Scheduler at 05:40:46 10/31/2026 (cpu=0:00:10, real=0:00:06, peak mem=1621.92MB)
-Current Innovus resource usage: (total cpu=0:01:04, real=0:00:55, mem=1095.89MB)
+Finished Voltus Scheduler at 15:18:36 12/22/2026 (cpu=0:00:04, real=0:00:04, peak mem=3106.83MB)
+Current Innovus resource usage: (total cpu=0:00:59, real=0:01:06, mem=2570.45MB)
 
 * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
 *  Voltus Scheduler (RC extraction scheduler)
 *  Copyright 2013 Cadence Design Systems, Inc.
-*  Version: v20.10-p006_1 (04/14/2020 13:12:28)
-*  Excecutable: /opt/rh/INNOVUS201/tools.lnx86/ssvtools/bin/64bit/voltus_scheduler
-*  Command Line: -skip_prep -nt 4 -usecellid -session_file ./work/sfe.session -cmd ./work/voltus_scheduler.cmd -zx /opt/rh/INNOVUS201/tools.lnx86/ssvtools/bin/64bit/voltus_extractor 
-*  Run by icer on Sat Oct 31 05:40:46 2026
-*  Hostname: infect
+*  Version: v23.11-s057_1 (04/22/2024 08:34:21)
+*  Excecutable: /opt/eda/cadence/DDI231/INNOVUS231/tools.lnx86/ssvtools/bin/64bit/voltus_scheduler
+*  Command Line: -skip_prep -nt 4 -usecellid -session_file ./work/sfe.session -prev_session_file ./work/sfe.session.prev -cmd ./work/voltus_scheduler.cmd -zx /opt/eda/cadence/DDI231/INNOVUS231/tools.lnx86/ssvtools/bin/64bit/voltus_extractor 
+*  Run by EDA on Tue Dec 22 15:18:36 2026
+*  Hostname: <license_server>
 * * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
 
-Started Voltus Scheduler at 05:40:45 10/31/2026
+Started Voltus Scheduler at 15:18:35 12/22/2026
 
 Extraction option setup as:
 setenv gray_data NONE
@@ -63,12 +63,12 @@ setenv enable_cluster_overhang_via false
 setenv enable_dfm_mask_conflict_shape false
 Begin Parasitic Extraction
 Extracting Progress:
-    0% at 05:40:46 10/31/2026
-Extraction command for partition 0: /opt/rh/INNOVUS201/tools.lnx86/ssvtools/bin/64bit/voltus_extractor -vstorm -partition 0 -partition_bbox 0 -2147483648 3608000 2147483647 -sfedb ./work/SFEDB -cachedir /tmp/innovus_temp_70142_infect_icer_kKL85O/zx_tmp_infect_70750/Rqx90M -cmd ./work/VSS.cmd
-Extraction command for partition 0: /opt/rh/INNOVUS201/tools.lnx86/ssvtools/bin/64bit/voltus_extractor -vstorm -partition 0 -partition_bbox 0 -2147483648 3608000 2147483647 -sfedb ./work/SFEDB -cachedir /tmp/innovus_temp_70142_infect_icer_kKL85O/zx_tmp_infect_70750/Rqx90M -cmd ./work/VDD.cmd
-   50% at 05:40:58 10/31/2026
-  100% at 05:40:58 10/31/2026
-Ended Parasitic Extraction: (cpu=0:00:28, real=0:00:11, mem(process/total/peak)=5.77MB/4000.16MB/1621.92MB)
+    0% at 15:18:36 12/22/2026
+Extraction command for partition 0: /opt/eda/cadence/DDI231/INNOVUS231/tools.lnx86/ssvtools/bin/64bit/voltus_extractor -vstorm -partition 0 -partition_bbox 0 -2147483648 3602000 2147483647 -sfedb ./work/SFEDB -cachedir /home/EDA/projects/systolic_array_int8/physical_design/innovus_temp_39415_3b36d5f2-f4cc-4a70-8c14-a3f300b6e766_<license_server>_EDA_setTl4/zx_tmp_<license_server>_39810/VahPDP -cmd ./work/VSS.cmd
+Extraction command for partition 0: /opt/eda/cadence/DDI231/INNOVUS231/tools.lnx86/ssvtools/bin/64bit/voltus_extractor -vstorm -partition 0 -partition_bbox 0 -2147483648 3602000 2147483647 -sfedb ./work/SFEDB -cachedir /home/EDA/projects/systolic_array_int8/physical_design/innovus_temp_39415_3b36d5f2-f4cc-4a70-8c14-a3f300b6e766_<license_server>_EDA_setTl4/zx_tmp_<license_server>_39810/VahPDP -cmd ./work/VDD.cmd
+   50% at 15:18:49 12/22/2026
+  100% at 15:18:49 12/22/2026
+Ended Parasitic Extraction: (cpu=0:00:24, real=0:00:12, mem(process/total/peak)=18.86MB/6228.18MB/3120.16MB)
 
-Finished Voltus Scheduler at 05:40:58 10/31/2026 (cpu=0:00:28, real=0:00:13, peak mem=1605.13MB)
-Current Innovus resource usage: (total cpu=0:01:06, real=0:01:07, mem=1073.48MB)
+Finished Voltus Scheduler at 15:18:49 12/22/2026 (cpu=0:00:24, real=0:00:14, peak mem=3120.16MB)
+Current Innovus resource usage: (total cpu=0:01:07, real=0:01:19, mem=2548.24MB)

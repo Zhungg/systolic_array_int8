@@ -1,0 +1,268 @@
+* voltus_rail
+*	Version v23.11-s057_1 (04/22/2024 08:34:21)
+*	Copyright 2007 - 2017 Cadence Design Systems, Inc.
+*
+*	Run by EDA on Tue Dec 22 15:18:30 2026
+
+*	Executing 64 bit version on host: <license_server>
+*
+INFO (PRL-725): EDP: start server on <license_server>:39081
+
+INFO (PRL-756): Tue Dec 22 15:18:30 2026: Successfully connected to the client manager.
+
+INFO (PRL-760): sending server data to client <license_server> 39081 0 39863 
+
+*** Error: In processing command script
+can't set "fe_era_flow": variable must have integer value
+1 error was found while processing the file ./work/slave_1.cmd
+command returned bad code: 6
+Invoking: "/opt/eda/cadence/DDI231/INNOVUS231/tools.lnx86/ssvtools/bin/64bit/voltus_rail_smg -cmd /home/EDA/projects/systolic_array_int8/physical_design/reports/rail_analysis/static_25c/SA_PD_25C_avg_2/voltus_rail_smg.VSS.cmd -l /home/EDA/projects/systolic_array_int8/physical_design/reports/rail_analysis/static_25c/SA_PD_25C_avg_2/voltus_rail_smg.VSS.log" ...
+Begin Merging power grid
+Tech reference temperature: 25
+Target temperature: 25
+
+Grid Statistics of Net VSS:
+- NODE
+  Total node: 61288
+    Top Level grid node: 61288
+      Top level interface node: 44630
+    Missing interface node: 0
+    Cell internal node: 0
+- ELEM
+  Total element: 62921
+    Top Level grid element: 62921
+    Cell internal element: 0
+- INST
+  Instance logically connected: 44630
+    Tech: 44630
+    StdCell: 0
+    Macro:
+      Early: 0
+      IR: 0
+      EM: 0
+    Current Region:  0
+  Dropped instance due to missing/incomplete cell library: 0
+- TAP
+  Total tap: 44630
+
+Ended Merging power grid: (cpu=0:00:00, real=0:00:00, mem(process/total/peak)=51.83MB/6325.59MB/3120.16MB)
+*** Error: In processing command script
+can't set "fe_era_flow": variable must have integer value
+1 error was found while processing the file ./work/slave_1.cmd
+command returned bad code: 6
+*** Error: In processing command script
+can't set "fe_era_flow": variable must have integer value
+1 error was found while processing the file ./work/slave_1_rp.cmd
+command returned bad code: 6
+
+Analysis_Output_Directory is /home/EDA/projects/systolic_array_int8/physical_design/reports/rail_analysis/static_25c/SA_PD_25C_avg_2//VSS
+Analysis_Power_Domain is SA_PD
+
+
+
+Begin Report Generation
+
+
+Net VSS:
+
+
+Begin Preparing Database for Report Generation
+
+Circuit profile:
+                                                      Current    Voltage
+Layer Name                       Nodes   Resistors    Sources    Sources
+----- --------------------  ----------  ----------  ---------  ---------
+0     METAL_11                      40          38          0          2
+1     VIA_10                         0          38          0          0
+2     METAL_10                    1755        1736          0          0
+3     VIA_9                          0        1717          0          0
+4     METAL_9                     1717           0          0          0
+5     VIA_8                          0        1717          0          0
+6     METAL_8                     1717           0          0          0
+7     VIA_7                          0        1717          0          0
+8     METAL_7                     1717           0          0          0
+9     VIA_6                          0        1717          0          0
+10    METAL_6                     1717           0          0          0
+11    VIA_5                          0        1717          0          0
+12    METAL_5                     1717           0          0          0
+13    VIA_4                          0        1717          0          0
+14    METAL_4                     1717           0          0          0
+15    VIA_3                          0        1717          0          0
+16    METAL_3                     1717           0          0          0
+17    VIA_2                          0        1717          0          0
+18    METAL_2                     1717           0          0          0
+19    VIA_1                          0        1717          0          0
+20    METAL_1                    45757       45656      41829          0
+                            ----------  ----------  ---------  ---------
+21    Circuit total              61289       62921      41829          2
+Ended Preparing Database for Report Generation: (cpu=0:00:00, real=0:00:00, mem(process/total/peak)=359.20MB/11003.27MB/3178.80MB)
+
+Initializing Report Generation: (cpu=0:00:00, real=0:00:00, mem(process/total/peak)=359.20MB/11003.27MB/3178.80MB)
+
+Begin IR Drop (Linear) Report Generation
+  Voltage: 0
+  Threshold: 0.045
+  Minimum, Average, Maximum IR Drop: 0.000V, 1.136mV, 1.446mV
+    Range 1(   1.265mV  -     1.446mV ):     17912 ( 29.23%)
+    Range 2(   1.084mV  -     1.265mV ):     24190 ( 39.47%)
+    Range 3(   0.904mV  -     1.084mV ):     11811 ( 19.27%)
+    Range 4(   0.723mV  -     0.904mV ):      4605 (  7.51%)
+    Range 5(   0.542mV  -     0.723mV ):      1956 (  3.19%)
+    Range 6(   0.361mV  -     0.542mV ):       689 (  1.12%)
+    Range 7(   0.181mV  -     0.361mV ):       119 (  0.19%)
+    Range 8(    0.000V  -     0.181mV ):         6 (  0.01%)
+    Layer with maximum IR Drop:  METAL_10
+      METAL_11: 0.001152 [0 - 0.001152]
+      METAL_10: 0.0012835 [0.00012573 - 0.0014092]
+      METAL_9: 0.0012138 [0.00019573 - 0.0014095]
+      METAL_8: 0.0012133 [0.00019641 - 0.0014097]
+      METAL_7: 0.0012011 [0.00021236 - 0.0014135]
+      METAL_6: 0.001189 [0.00022831 - 0.0014173]
+      METAL_5: 0.001177 [0.00024427 - 0.0014212]
+      METAL_4: 0.0011652 [0.00026022 - 0.0014255]
+      METAL_3: 0.0011535 [0.00027617 - 0.0014297]
+      METAL_2: 0.0011418 [0.00029212 - 0.0014339]
+      METAL_1: 0.0011377 [0.00030808 - 0.0014458]
+  IR Report: /home/EDA/projects/systolic_array_int8/physical_design/reports/rail_analysis/static_25c/SA_PD_25C_avg_2/Reports/VSS/VSS.main.rpt
+  GIF plot: /home/EDA/projects/systolic_array_int8/physical_design/reports/rail_analysis/static_25c/SA_PD_25C_avg_2/Reports/VSS/ir_linear.gif
+Ended IR Drop (Linear) Report Generation: (cpu=0:00:00, real=0:00:00, mem(process/total/peak)=409.45MB/11003.27MB/3272.30MB)
+
+
+Begin IR Drop (Limit) Report Generation
+  Voltage: 0
+  Threshold: 0.045
+  Minimum, Average, Maximum IR Drop: 0.000V, 1.136mV, 1.446mV
+    Range 1(  45.000mV  -    45.004mV ):         0 (  0.00%)
+    Range 2(  41.250mV  -    45.000mV ):         0 (  0.00%)
+    Range 3(  37.500mV  -    41.250mV ):         0 (  0.00%)
+    Range 4(  33.750mV  -    37.500mV ):         0 (  0.00%)
+    Range 5(  30.000mV  -    33.750mV ):         0 (  0.00%)
+    Range 6(  26.250mV  -    30.000mV ):         0 (  0.00%)
+    Range 7(  22.500mV  -    26.250mV ):         0 (  0.00%)
+    Range 8(  -1.000uV  -    22.500mV ):     61288 (100.00%)
+    Layer with maximum IR Drop:  METAL_10
+      METAL_11: 0.001152 [0 - 0.001152]
+      METAL_10: 0.0012835 [0.00012573 - 0.0014092]
+      METAL_9: 0.0012138 [0.00019573 - 0.0014095]
+      METAL_8: 0.0012133 [0.00019641 - 0.0014097]
+      METAL_7: 0.0012011 [0.00021236 - 0.0014135]
+      METAL_6: 0.001189 [0.00022831 - 0.0014173]
+      METAL_5: 0.001177 [0.00024427 - 0.0014212]
+      METAL_4: 0.0011652 [0.00026022 - 0.0014255]
+      METAL_3: 0.0011535 [0.00027617 - 0.0014297]
+      METAL_2: 0.0011418 [0.00029212 - 0.0014339]
+      METAL_1: 0.0011377 [0.00030808 - 0.0014458]
+  IR Report: /home/EDA/projects/systolic_array_int8/physical_design/reports/rail_analysis/static_25c/SA_PD_25C_avg_2/Reports/VSS/VSS.main.rpt
+  GIF plot: /home/EDA/projects/systolic_array_int8/physical_design/reports/rail_analysis/static_25c/SA_PD_25C_avg_2/Reports/VSS/ir_limit.gif
+Ended IR Drop (Limit) Report Generation: (cpu=0:00:00, real=0:00:00, mem(process/total/peak)=411.83MB/11003.27MB/3277.05MB)
+
+
+Begin Tap Current Report Generation
+  Minimum, Average, Maximum Tap Current: -1.604uA, -0.173uA, 0.000A
+  Total Current: -7.241mA
+    Range 1(  -1.000GA  -    -1.000mA ):         0 (  0.00%)
+    Range 2(  -1.000mA  -  -100.000uA ):         0 (  0.00%)
+    Range 3(-100.000uA  -   -10.000uA ):         0 (  0.00%)
+    Range 4( -10.000uA  -    -1.000uA ):       485 (  1.16%)
+    Range 5(  -1.000uA  -  -100.000nA ):     16510 ( 39.47%)
+    Range 6(-100.000nA  -   -10.000nA ):      2157 (  5.16%)
+    Range 7( -10.000nA  -    -1.000nA ):         0 (  0.00%)
+    Range 8(  -1.000nA  -      0.000A ):     22677 ( 54.21%)
+  GIF plot: /home/EDA/projects/systolic_array_int8/physical_design/reports/rail_analysis/static_25c/SA_PD_25C_avg_2/Reports/VSS/tc.gif
+Ended Tap Current Report Generation: (cpu=0:00:00, real=0:00:00, mem(process/total/peak)=411.95MB/11003.27MB/3277.18MB)
+
+
+Begin Instance Based IR Drop Report Generation
+  Minimum, Average, Maximum Instance Based IR Drop: 0.320mV, 1.147mV, 1.446mV
+    Range 1(  45.000mV  -    45.005mV ):         0 (  0.00%)
+    Range 2(  41.250mV  -    45.000mV ):         0 (  0.00%)
+    Range 3(  37.500mV  -    41.250mV ):         0 (  0.00%)
+    Range 4(  33.750mV  -    37.500mV ):         0 (  0.00%)
+    Range 5(  30.000mV  -    33.750mV ):         0 (  0.00%)
+    Range 6(  26.250mV  -    30.000mV ):         0 (  0.00%)
+    Range 7(  22.500mV  -    26.250mV ):         0 (  0.00%)
+    Range 8(  -1.000uV  -    22.500mV ):     41829 (100.00%)
+  GIF plot: /home/EDA/projects/systolic_array_int8/physical_design/reports/rail_analysis/static_25c/SA_PD_25C_avg_2/Reports/VSS/iv.gif
+Ended Instance Based IR Drop Report Generation: (cpu=0:00:00, real=0:00:00, mem(process/total/peak)=414.45MB/11003.27MB/3281.93MB)
+
+
+Begin Effective Instance Voltage Report Generation
+Ended Effective Instance Voltage Report Generation: (cpu=0:00:00, real=0:00:00, mem(process/total/peak)=414.45MB/11003.27MB/3281.93MB)
+
+
+Begin Voltage Source Current Report Generation
+  Minimum, Average, Maximum Voltage Source Current: 3.563mA, 3.620mA, 3.678mA
+  Total Current: 7.241mA
+    Range 1(   3.663mA  -     3.678mA ):         1 ( 50.00%)
+    Range 2(   3.649mA  -     3.663mA ):         0 (  0.00%)
+    Range 3(   3.635mA  -     3.649mA ):         0 (  0.00%)
+    Range 4(   3.620mA  -     3.635mA ):         0 (  0.00%)
+    Range 5(   3.606mA  -     3.620mA ):         0 (  0.00%)
+    Range 6(   3.592mA  -     3.606mA ):         0 (  0.00%)
+    Range 7(   3.577mA  -     3.592mA ):         0 (  0.00%)
+    Range 8(   3.563mA  -     3.577mA ):         1 ( 50.00%)
+  GIF plot: /home/EDA/projects/systolic_array_int8/physical_design/reports/rail_analysis/static_25c/SA_PD_25C_avg_2/Reports/VSS/vc.gif
+Ended Voltage Source Current Report Generation: (cpu=0:00:00, real=0:00:00, mem(process/total/peak)=414.58MB/11003.27MB/3295.93MB)
+
+
+Begin Resistor Current Report Generation
+  Minimum, Average, Maximum Resistor Current: 0.000A, 7.762uA, 1.981mA
+    Range 1(   1.000mA  -     1.000GA ):        10 (  0.02%)
+    Range 2( 100.000uA  -     1.000mA ):       890 (  1.41%)
+    Range 3(  10.000uA  -   100.000uA ):      3622 (  5.76%)
+    Range 4(   1.000uA  -    10.000uA ):     48681 ( 77.37%)
+    Range 5(   0.100uA  -     1.000uA ):      8078 ( 12.84%)
+    Range 6(  10.000nA  -     0.100uA ):       691 (  1.10%)
+    Range 7(   1.000nA  -    10.000nA ):        51 (  0.08%)
+    Range 8(    0.000A  -     1.000nA ):       898 (  1.43%)
+  GIF plot: /home/EDA/projects/systolic_array_int8/physical_design/reports/rail_analysis/static_25c/SA_PD_25C_avg_2/Reports/VSS/rc.gif
+Ended Resistor Current Report Generation: (cpu=0:00:01, real=0:00:00, mem(process/total/peak)=521.70MB/11003.27MB/3491.68MB)
+
+
+Begin Resistor Voltage Report Generation
+  Minimum, Average, Maximum Resistor Voltage: 0.000V, 2.542uV, 0.294mV
+    Range 1(   0.257mV  -     0.294mV ):         2 (  0.00%)
+    Range 2(   0.220mV  -     0.257mV ):         4 (  0.01%)
+    Range 3(   0.183mV  -     0.220mV ):         4 (  0.01%)
+    Range 4(   0.147mV  -     0.183mV ):         2 (  0.00%)
+    Range 5(   0.110mV  -     0.147mV ):         8 (  0.01%)
+    Range 6(  73.387uV  -     0.110mV ):        27 (  0.04%)
+    Range 7(  36.693uV  -    73.387uV ):        58 (  0.09%)
+    Range 8(    0.000V  -    36.693uV ):     62816 ( 99.83%)
+  GIF plot: /home/EDA/projects/systolic_array_int8/physical_design/reports/rail_analysis/static_25c/SA_PD_25C_avg_2/Reports/VSS/rv.gif
+Ended Resistor Voltage Report Generation: (cpu=0:00:00, real=0:00:00, mem(process/total/peak)=524.33MB/11003.27MB/3497.43MB)
+
+
+Begin Power Gate I/Idsat Report Generation
+  No data found.
+Ended Power Gate I/Idsat Report Generation: (cpu=0:00:00, real=0:00:00, mem(process/total/peak)=524.33MB/11003.27MB/3497.43MB)
+
+
+Begin Power Gate Voltage Report Generation
+  No data found.
+Ended Power Gate Voltage Report Generation: (cpu=0:00:00, real=0:00:00, mem(process/total/peak)=524.33MB/11003.27MB/3497.43MB)
+
+
+Begin Voltage Across Vias and Contacts Report Generation
+Ended Voltage Across Vias and Contacts Report Generation: (cpu=0:00:00, real=0:00:00, mem(process/total/peak)=524.45MB/11003.27MB/3497.55MB)
+
+
+Begin Weak Grid Connectivity Report
+Ended Weak Grid Connectivity Report: (cpu=0:00:00, real=0:00:00, mem(process/total/peak)=524.58MB/11003.27MB/3497.68MB)
+
+
+Begin Grid Integrity Report Generation
+  # Missing Cell Power-Grid Views: 0
+  # Physically Disconnected Instances: 0
+  # Instances with Floating Power Pins: 0
+  # Disconnected Wire Segments: 0
+  # Weakly Connected Metal Segments: 0
+  # Dropped Voltage Sources: 0
+Ended Grid Integrity Report Generation: (cpu=0:00:00, real=0:00:00, mem(process/total/peak)=524.58MB/11003.27MB/3497.68MB)
+
+Ended Report Generation: (cpu=0:00:06, real=0:00:06, mem(process/total/peak)=524.70MB/11003.27MB/3498.43MB)
+
+INFO (PRL-700): EDP: Close channel handler 14 when receive message in connection server side
+
+INFO (PRL-701): EDP: Close channel handler 14 when meet event 25 in connection server side
+

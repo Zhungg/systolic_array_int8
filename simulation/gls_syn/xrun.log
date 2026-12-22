@@ -1,13 +1,13 @@
-xrun(64): 20.09-s009: (c) Copyright 1995-2021 Cadence Design Systems, Inc.
-TOOL:	xrun(64)	20.09-s009: Started on Oct 31, 2026 at 05:46:40 CST
+xrun(64): 23.09-s007: (c) Copyright 1995-2024 Cadence Design Systems, Inc.
+TOOL:	xrun(64)	23.09-s007: Started on Dec 22, 2026 at 13:16:50 +07
 xrun
 	-64bit
 	-access +rwc
 	-timescale 1ns/1ps
 	+define+GLS
-	-v /home/icer/LAB/RTLtoGDSII/counter_design_database_45nm/gate_level_simulation/slow_vdd1v0_basicCells.v
-	/home/icer/projects/sa_int8_45nm/synthesis/dft_run/outputs/sa_top_syn_dft.v
-	/home/icer/projects/sa_int8_45nm/tb/tb_sa_top.v
+	-v /home/EDA/PDK/GPDK45/gsclib045_all_v4.8/gsclib045/verilog/slow_vdd1v0_basicCells.v
+	/home/EDA/projects/systolic_array_int8/synthesis/dft_run/outputs/sa_top_syn_dft.v
+	/home/EDA/projects/systolic_array_int8/tb/tb_sa_top.v
 	-top tb_sa_top
 	+NTILES=10
 	-l xrun.log
@@ -15,52 +15,46 @@ xrun
    User defined plus("+") options:
 	+NTILES=10
 
-file: /home/icer/projects/sa_int8_45nm/synthesis/dft_run/outputs/sa_top_syn_dft.v
+file: /home/EDA/projects/systolic_array_int8/synthesis/dft_run/outputs/sa_top_syn_dft.v
 	module worklib.sa_top:v
 		errors: 0, warnings: 0
-file: /home/icer/projects/sa_int8_45nm/tb/tb_sa_top.v
+file: /home/EDA/projects/systolic_array_int8/tb/tb_sa_top.v
 	module worklib.tb_sa_top:v
 		errors: 0, warnings: 0
-file: /home/icer/LAB/RTLtoGDSII/counter_design_database_45nm/gate_level_simulation/slow_vdd1v0_basicCells.v
+file: /home/EDA/PDK/GPDK45/gsclib045_all_v4.8/gsclib045/verilog/slow_vdd1v0_basicCells.v
 	module slow_vdd1v0_basicCells.ADDFX1:v
 		errors: 0, warnings: 0
 	module slow_vdd1v0_basicCells.ADDHX1:v
 		errors: 0, warnings: 0
-	module slow_vdd1v0_basicCells.AND2X1:v
-		errors: 0, warnings: 0
 	module slow_vdd1v0_basicCells.AND2XL:v
-		errors: 0, warnings: 0
-	module slow_vdd1v0_basicCells.AND3XL:v
 		errors: 0, warnings: 0
 	module slow_vdd1v0_basicCells.AO21X1:v
 		errors: 0, warnings: 0
 	module slow_vdd1v0_basicCells.AO21XL:v
 		errors: 0, warnings: 0
+	module slow_vdd1v0_basicCells.AO22X1:v
+		errors: 0, warnings: 0
+	module slow_vdd1v0_basicCells.AO22XL:v
+		errors: 0, warnings: 0
 	module slow_vdd1v0_basicCells.AOI211XL:v
 		errors: 0, warnings: 0
 	module slow_vdd1v0_basicCells.AOI21X1:v
 		errors: 0, warnings: 0
-	module slow_vdd1v0_basicCells.AOI21XL:v
-		errors: 0, warnings: 0
 	module slow_vdd1v0_basicCells.AOI22X1:v
-		errors: 0, warnings: 0
-	module slow_vdd1v0_basicCells.AOI22XL:v
 		errors: 0, warnings: 0
 	module slow_vdd1v0_basicCells.AOI2BB1X1:v
 		errors: 0, warnings: 0
-	module slow_vdd1v0_basicCells.BUFX12:v
+	module slow_vdd1v0_basicCells.AOI32X1:v
 		errors: 0, warnings: 0
-	module slow_vdd1v0_basicCells.BUFX2:v
+	module slow_vdd1v0_basicCells.BUFX12:v
 		errors: 0, warnings: 0
 	module slow_vdd1v0_basicCells.BUFX3:v
 		errors: 0, warnings: 0
-	module slow_vdd1v0_basicCells.BUFX6:v
-		errors: 0, warnings: 0
 	module slow_vdd1v0_basicCells.CLKINVX12:v
 		errors: 0, warnings: 0
-	module slow_vdd1v0_basicCells.INVX1:v
+	module slow_vdd1v0_basicCells.CLKINVX20:v
 		errors: 0, warnings: 0
-	module slow_vdd1v0_basicCells.INVX12:v
+	module slow_vdd1v0_basicCells.INVX1:v
 		errors: 0, warnings: 0
 	module slow_vdd1v0_basicCells.INVX2:v
 		errors: 0, warnings: 0
@@ -69,8 +63,6 @@ file: /home/icer/LAB/RTLtoGDSII/counter_design_database_45nm/gate_level_simulati
 	module slow_vdd1v0_basicCells.MX2X1:v
 		errors: 0, warnings: 0
 	module slow_vdd1v0_basicCells.MX2XL:v
-		errors: 0, warnings: 0
-	module slow_vdd1v0_basicCells.MXI2XL:v
 		errors: 0, warnings: 0
 	module slow_vdd1v0_basicCells.NAND2BX1:v
 		errors: 0, warnings: 0
@@ -86,15 +78,17 @@ file: /home/icer/LAB/RTLtoGDSII/counter_design_database_45nm/gate_level_simulati
 		errors: 0, warnings: 0
 	module slow_vdd1v0_basicCells.NOR2XL:v
 		errors: 0, warnings: 0
-	module slow_vdd1v0_basicCells.OA22X1:v
-		errors: 0, warnings: 0
 	module slow_vdd1v0_basicCells.OAI211X1:v
 		errors: 0, warnings: 0
 	module slow_vdd1v0_basicCells.OAI21X1:v
 		errors: 0, warnings: 0
+	module slow_vdd1v0_basicCells.OAI21XL:v
+		errors: 0, warnings: 0
 	module slow_vdd1v0_basicCells.OAI221X1:v
 		errors: 0, warnings: 0
 	module slow_vdd1v0_basicCells.OAI22X1:v
+		errors: 0, warnings: 0
+	module slow_vdd1v0_basicCells.OAI22XL:v
 		errors: 0, warnings: 0
 	module slow_vdd1v0_basicCells.OAI2BB1X1:v
 		errors: 0, warnings: 0
@@ -122,38 +116,38 @@ file: /home/icer/LAB/RTLtoGDSII/counter_design_database_45nm/gate_level_simulati
 		tb_sa_top
 	Building instance overlay tables: .................... Done
 	Generating native compiled code:
-		worklib.sa_top:v <0x6aceb959>
+		worklib.sa_top:v <0x0ad461c8>
 			streams:   0, words:     0
-		worklib.tb_sa_top:v <0x734a590b>
-			streams:  21, words: 55640
-		slow_vdd1v0_basicCells.SDFFRHQX1:v <0x21986f17>
+		worklib.tb_sa_top:v <0x55390da0>
+			streams:  21, words: 57509
+		slow_vdd1v0_basicCells.SDFFRHQX1:v <0x18dfb64c>
 			streams:   0, words:     0
-		slow_vdd1v0_basicCells.SDFFRHQX2:v <0x5db4ac30>
+		slow_vdd1v0_basicCells.SDFFRHQX2:v <0x07f618a3>
 			streams:   0, words:     0
-		slow_vdd1v0_basicCells.SDFFRHQX1:v <0x129bd31d>
+		slow_vdd1v0_basicCells.SDFFRHQX1:v <0x21fc3840>
 			streams:   0, words:     0
 	Building instance specific data structures.
 	Loading native compiled code:     .................... Done
 	Design hierarchy summary:
 		                     Instances  Unique
-		Modules:                 18360      46
+		Modules:                 19047      43
 		UDPs:                     9548       2
-		Primitives:              73919       5
-		Timing outputs:          20918      51
+		Primitives:              75782       5
+		Timing outputs:          21565      48
 		Registers:                4829      59
-		Scalar wires:            31595       -
+		Scalar wires:            32242       -
 		Expanded wires:            128       2
 		Always blocks:               1       1
 		Initial blocks:              3       3
 		Parallel blocks:             1       1
 		Cont. assignments:           0      72
-		Pseudo assignments:          9       9
-		Timing checks:           85926       -
+		Pseudo assignments:          9       -
+		Timing checks:           81158       -
 		Delayed tcheck signals:  19096    8080
 		Simulation timescale:      1ps
 	Writing initial simulation snapshot: worklib.tb_sa_top:v
 Loading snapshot worklib.tb_sa_top:v .................... Done
-xcelium> source /opt/rh/XCELIUM2009/tools/xcelium/files/xmsimrc
+xcelium> source /opt/eda/cadence/XCELUMMAIN2309/tools/xcelium/files/xmsimrc
 xcelium> run
 [TB] N=8 NTILES=10 SEED=1
 [TB] phase 1 (directed) done: 25 rows checked
@@ -171,6 +165,6 @@ xcelium> run
 *** TEST PASSED ***
 --------------------------------------------------------
 Simulation complete via $finish(1) at time 2305 NS + 0
-/home/icer/projects/sa_int8_45nm/tb/tb_sa_top.v:390         $finish;
+/home/EDA/projects/systolic_array_int8/tb/tb_sa_top.v:390         $finish;
 xcelium> exit
-TOOL:	xrun(64)	20.09-s009: Exiting on Oct 31, 2026 at 05:46:49 CST  (total: 00:00:09)
+TOOL:	xrun(64)	23.09-s007: Exiting on Dec 22, 2026 at 13:17:01 +07  (total: 00:00:11)

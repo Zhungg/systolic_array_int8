@@ -1,0 +1,9 @@
+
+ 
+Copyright (C) 2002-2020 Cadence Design Systems Inc. All Rights Reserved. 
+Cadence and the Cadence logo are registered trademarks and Modus is a trademark 
+of Cadence Design Systems, Inc. in the United States and other countries.
+
+Type 'help legal_notices' for third party license notices. #@ Processing -files option
+@modus:invalid command name "get_display...>  source test_scripts/runmodus.atpg.m201.tcl
+File 'test_scripts/runmodus.atpg.m201.tcl' line 28: errors out.  Error is : invalid command name "get_parse_style"
