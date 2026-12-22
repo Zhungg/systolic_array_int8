@@ -1,0 +1,74 @@
+* * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
+*  Voltus Scheduler (RC extraction scheduler)
+*  Copyright 2013 Cadence Design Systems, Inc.
+*  Version: v20.10-p006_1 (04/14/2020 13:12:28)
+*  Excecutable: /opt/rh/INNOVUS201/tools.lnx86/ssvtools/bin/64bit/voltus_scheduler
+*  Command Line: -nt 4 -usecellid -session_file ./work/sfe.session -cmd ./work/voltus_scheduler.cmd 
+*  Run by icer on Sat Oct 31 05:40:41 2026
+*  Hostname: infect
+* * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
+
+Started Voltus Scheduler at 05:40:40 10/31/2026
+
+Extraction option setup as:
+setenv gray_data NONE
+setenv enable_cluster_overhang_via false
+setenv enable_dfm_mask_conflict_shape false
+Begin Preparing Data for Parasitic Extraction
+ * Begin Load cell library
+ * Ended Load cell library: (cpu=0:00:00, real=0:00:00, mem(process/total/peak)=12.19MB/4012.18MB/1079.51MB) TimeFromStart: 1.84s Mem: 12.11MB
+
+ * Begin Pre-parse DEF and build hierachy
+ * Ended Pre-parse DEF and build hierachy: (cpu=0:00:02, real=0:00:01, mem(process/total/peak)=37.97MB/4036.18MB/1105.54MB) TimeFromStart: 4.80s Mem: 37.95MB
+
+ * Begin Flatten, partition and dump design
+ * Begin Create cell name DB
+ * Ended Create cell name DB: (cpu=0:00:04, real=0:00:01, mem(process/total/peak)=554.25MB/4807.61MB/1621.81MB) TimeFromStart: 6.41s Mem: 554.02MB
+
+ * Begin Write cell name DB
+ * Ended Write cell name DB: (cpu=0:00:00, real=0:00:00, mem(process/total/peak)=554.25MB/4807.61MB/1621.81MB) TimeFromStart: 6.44s Mem: 554.25MB
+
+ * Ended Flatten, partition and dump design: (cpu=0:00:05, real=0:00:01, mem(process/total/peak)=554.36MB/4807.61MB/1621.92MB) TimeFromStart: 6.81s Mem: 554.25MB
+
+Extracting following DFM effects:
+MetalFill        : n/a
+WEE Effects      : n/a
+Erosion Effects  : n/a
+T/B Enlargements : n/a
+R(w) Effects     : n/a
+R(w,s) Effects   : n/a
+R(sw,st) Effects : n/a
+TC(w) Effects    : n/a
+Some effects indicate n/a because of non-availability of relevant input data (or) requested to be off.
+Ended Preparing Data for Parasitic Extraction: (cpu=0:00:10, real=0:00:05, mem(process/total/peak)=28.31MB/4807.58MB/1621.92MB)
+
+Finished Voltus Scheduler at 05:40:46 10/31/2026 (cpu=0:00:10, real=0:00:06, peak mem=1621.92MB)
+Current Innovus resource usage: (total cpu=0:01:04, real=0:00:55, mem=1095.89MB)
+
+* * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
+*  Voltus Scheduler (RC extraction scheduler)
+*  Copyright 2013 Cadence Design Systems, Inc.
+*  Version: v20.10-p006_1 (04/14/2020 13:12:28)
+*  Excecutable: /opt/rh/INNOVUS201/tools.lnx86/ssvtools/bin/64bit/voltus_scheduler
+*  Command Line: -skip_prep -nt 4 -usecellid -session_file ./work/sfe.session -cmd ./work/voltus_scheduler.cmd -zx /opt/rh/INNOVUS201/tools.lnx86/ssvtools/bin/64bit/voltus_extractor 
+*  Run by icer on Sat Oct 31 05:40:46 2026
+*  Hostname: infect
+* * * * * * * * * * * * * * * * * * * * * * * * * * * * * *
+
+Started Voltus Scheduler at 05:40:45 10/31/2026
+
+Extraction option setup as:
+setenv gray_data NONE
+setenv enable_cluster_overhang_via false
+setenv enable_dfm_mask_conflict_shape false
+Begin Parasitic Extraction
+Extracting Progress:
+    0% at 05:40:46 10/31/2026
+Extraction command for partition 0: /opt/rh/INNOVUS201/tools.lnx86/ssvtools/bin/64bit/voltus_extractor -vstorm -partition 0 -partition_bbox 0 -2147483648 3608000 2147483647 -sfedb ./work/SFEDB -cachedir /tmp/innovus_temp_70142_infect_icer_kKL85O/zx_tmp_infect_70750/Rqx90M -cmd ./work/VSS.cmd
+Extraction command for partition 0: /opt/rh/INNOVUS201/tools.lnx86/ssvtools/bin/64bit/voltus_extractor -vstorm -partition 0 -partition_bbox 0 -2147483648 3608000 2147483647 -sfedb ./work/SFEDB -cachedir /tmp/innovus_temp_70142_infect_icer_kKL85O/zx_tmp_infect_70750/Rqx90M -cmd ./work/VDD.cmd
+   50% at 05:40:58 10/31/2026
+  100% at 05:40:58 10/31/2026
+Ended Parasitic Extraction: (cpu=0:00:28, real=0:00:11, mem(process/total/peak)=5.77MB/4000.16MB/1621.92MB)
+
+Finished Voltus Scheduler at 05:40:58 10/31/2026 (cpu=0:00:28, real=0:00:13, peak mem=1605.13MB)
+Current Innovus resource usage: (total cpu=0:01:06, real=0:01:07, mem=1073.48MB)

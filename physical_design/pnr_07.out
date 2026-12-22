@@ -1,0 +1,8 @@
+nohup: ignoring input
+=== 04:57:00 start 07_finish
+*** Memory Usage v#1 (Current mem = 1967.641M, initial mem = 276.242M) ***
+*** Message Summary: 39 warning(s), 0 error(s)
+
+--- Ending "Innovus" (totcpu=0:07:52, real=0:03:39, mem=1967.6M) ---
+
+=== 05:00:43 done  07_finish

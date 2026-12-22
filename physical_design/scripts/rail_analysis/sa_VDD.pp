@@ -1,0 +1,2 @@
+VDDvsrc1 180.400 4.580 Metal11
+VDDvsrc2 180.400 353.000 Metal11

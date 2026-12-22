@@ -1,0 +1,8 @@
+nohup: ignoring input
+=== 04:45:46 start 06_route
+*** Memory Usage v#1 (Current mem = 1868.926M, initial mem = 276.242M) ***
+*** Message Summary: 38 warning(s), 0 error(s)
+
+--- Ending "Innovus" (totcpu=0:15:51, real=0:07:38, mem=1868.9M) ---
+
+*** 06_route FAILED - see physical_design/logs/06_route.log (grep -n ERROR)

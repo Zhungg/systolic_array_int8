@@ -1,0 +1,8 @@
+nohup: ignoring input
+=== 05:39:52 start 08_rail
+*** Memory Usage v#1 (Current mem = 1156.773M, initial mem = 276.242M) ***
+*** Message Summary: 36 warning(s), 0 error(s)
+
+--- Ending "Innovus" (totcpu=0:01:43, real=0:01:30, mem=1156.8M) ---
+
+=== 05:41:24 done  08_rail

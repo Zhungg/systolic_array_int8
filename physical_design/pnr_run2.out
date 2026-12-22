@@ -1,0 +1,35 @@
+=== 05:09:26 start 03_power
+*** Memory Usage v#1 (Current mem = 1056.395M, initial mem = 276.242M) ***
+*** Message Summary: 34 warning(s), 0 error(s)
+
+--- Ending "Innovus" (totcpu=0:01:20, real=0:01:01, mem=1056.4M) ---
+
+=== 05:10:30 done  03_power
+=== 05:10:30 start 04_place
+*** Memory Usage v#1 (Current mem = 1848.254M, initial mem = 276.246M) ***
+*** Message Summary: 34 warning(s), 0 error(s)
+
+--- Ending "Innovus" (totcpu=0:09:41, real=0:05:40, mem=1848.3M) ---
+
+=== 05:16:11 done  04_place
+=== 05:16:11 start 05_cts
+*** Memory Usage v#1 (Current mem = 1633.707M, initial mem = 276.242M) ***
+*** Message Summary: 45 warning(s), 0 error(s)
+
+--- Ending "Innovus" (totcpu=0:09:08, real=0:05:59, mem=1633.7M) ---
+
+=== 05:22:12 done  05_cts
+=== 05:22:12 start 06_route
+*** Memory Usage v#1 (Current mem = 1902.035M, initial mem = 276.242M) ***
+*** Message Summary: 38 warning(s), 0 error(s)
+
+--- Ending "Innovus" (totcpu=0:16:24, real=0:07:44, mem=1902.0M) ---
+
+=== 05:29:59 done  06_route
+=== 05:29:59 start 07_finish
+*** Memory Usage v#1 (Current mem = 1972.086M, initial mem = 276.242M) ***
+*** Message Summary: 39 warning(s), 0 error(s)
+
+--- Ending "Innovus" (totcpu=0:07:05, real=0:03:14, mem=1972.1M) ---
+
+=== 05:33:14 done  07_finish

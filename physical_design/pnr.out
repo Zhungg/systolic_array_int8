@@ -1,0 +1,43 @@
+nohup: ignoring input
+=== 04:21:40 start 01_init
+*** Memory Usage v#1 (Current mem = 1055.898M, initial mem = 276.246M) ***
+*** Message Summary: 29 warning(s), 0 error(s)
+
+--- Ending "Innovus" (totcpu=0:00:59.4, real=0:00:49.0, mem=1055.9M) ---
+
+=== 04:22:30 done  01_init
+=== 04:22:30 start 02_floorplan
+*** Memory Usage v#1 (Current mem = 1118.426M, initial mem = 276.246M) ***
+*** Message Summary: 33 warning(s), 0 error(s)
+
+--- Ending "Innovus" (totcpu=0:01:00, real=0:00:51.0, mem=1118.4M) ---
+
+=== 04:23:23 done  02_floorplan
+=== 04:23:23 start 03_power
+*** Memory Usage v#1 (Current mem = 1058.230M, initial mem = 276.242M) ***
+*** Message Summary: 35 warning(s), 0 error(s)
+
+--- Ending "Innovus" (totcpu=0:01:03, real=0:00:54.0, mem=1058.2M) ---
+
+=== 04:24:17 done  03_power
+=== 04:24:17 start 04_place
+*** Memory Usage v#1 (Current mem = 1833.676M, initial mem = 276.242M) ***
+*** Message Summary: 34 warning(s), 0 error(s)
+
+--- Ending "Innovus" (totcpu=0:08:58, real=0:05:16, mem=1833.7M) ---
+
+=== 04:29:35 done  04_place
+=== 04:29:35 start 05_cts
+*** Memory Usage v#1 (Current mem = 1629.215M, initial mem = 276.246M) ***
+*** Message Summary: 45 warning(s), 0 error(s)
+
+--- Ending "Innovus" (totcpu=0:08:17, real=0:05:21, mem=1629.2M) ---
+
+=== 04:34:57 done  05_cts
+=== 04:34:58 start 06_route
+*** Memory Usage v#1 (Current mem = 1614.285M, initial mem = 276.246M) ***
+*** Message Summary: 35 warning(s), 4 error(s)
+
+--- Ending "Innovus" (totcpu=0:08:22, real=0:03:53, mem=1614.3M) ---
+
+*** 06_route FAILED - see physical_design/logs/06_route.log (grep -n ERROR)
