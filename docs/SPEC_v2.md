@@ -1,6 +1,6 @@
 # sa_top v2: systolic array INT8 8×8 (spec chờ duyệt)
 
-Trạng thái: **bản nháp S1, chờ duyệt**. Các mục đánh dấu **[Duyệt Qx]** là chỗ spec chọn một hướng cụ thể mà kế hoạch chưa chốt, hoặc chọn khác với kế hoạch. Cần bạn đồng ý trước khi viết RTL.
+Trạng thái: **đã duyệt ngày 2026-12-23**. Q1–Q6 đều chọn theo đề xuất. Các nhãn **[Duyệt Qx]** được giữ lại để truy vết.
 
 Cơ sở so sánh: tag `v1-final`. v1 đạt 278 MHz ở MMMC multi, có PVS DRC 0 và LVS MATCH (xem `docs/PNR_LOG_vi.md`).
 
@@ -81,11 +81,14 @@ Các module dự kiến:
 - P4: làm tròn, dịch, cộng ZP, clamp/ReLU, chọn mux INT8 hay BYPASS.
 - **[Duyệt Q2]** Mỗi làn ra vẫn rộng 32 bit (`c_data[c*32 +: 32]`). Ở chế độ INT8, làn ra là giá trị int8 đã sign-extend. Giữ 256 pin như v1 để tiện so sánh. Phương án khác là gói INT8 vào 64 bit: ít pin và ít toggle hơn, nhưng port thay đổi theo chế độ.
 
-**Latency.** Từ lúc hàng A được nhận đến lúc hàng C sẵn sàng:
+**Latency.** Từ lúc hàng A được nhận đến lúc `c_valid` của hàng đó lên, TB smoke đo được **21 chu kỳ** với N = 8, giống nhau ở cả 3 `MAC_ARCH`. Con số này gồm:
+- 1 chu kỳ thanh ghi input.
+- N−1 + N−1 chu kỳ để hàng đi tới PE(7,7). Cột cuối không qua deskew.
+- 2 chu kỳ trong PE (prod, ps).
+- 3 chu kỳ postproc.
+- 1 chu kỳ outbuf.
 
-`LAT = 1 (in reg) + (N-1) skew + N hàng + MAC_STAGES + (N-1) deskew + 4 (postproc) + 1 (out buf)`
-
-Với N = 8 và MAC_ARCH = 1, LAT vào khoảng 29 chu kỳ. TB sẽ đo con số chính xác và ghi lại. Latency không ảnh hưởng throughput.
+Latency không ảnh hưởng throughput.
 
 ## 5. Kiến trúc MAC để synth thử (D3)
 
@@ -135,7 +138,8 @@ APB3, slave 32 bit, `PADDR[11:0]`, có `PREADY` và `PSLVERR`.
 | Offset | Tên | Truy cập | Nội dung |
 |---|---|---|---|
 | 0x000 | `ID` | RO | `0x5A08_0200` (mảng 8×8, v2.0) |
-| 0x004 | `CTRL` | RW | [0] `enable`, [1] `relu`, [2] `bypass` |
+| 0x004 | `CTRL` | RW | [0] `enable`. Ghi được bất cứ lúc nào, kể cả khi đang pending |
+| 0x018 | `MODE` | RW | [0] `relu`, [1] `bypass`. Thuộc bus cấu hình, có hiệu lực sau commit |
 | 0x008 | `STATUS` | RO / W1C | [0] busy, [1] cfg_pending, [8] err_bank_not_loaded, [9] err_partial_load (bit 8–9 là W1C) |
 | 0x00C | `IRQ_EN` | RW | mask cho các bit lỗi |
 | 0x010 | `CFG_COMMIT` | WO | ghi 1 để chuyển shadow sang active |
@@ -147,7 +151,10 @@ APB3, slave 32 bit, `PADDR[11:0]`, có `PREADY` và `PSLVERR`.
 
 **Quy tắc.**
 - Địa chỉ không tồn tại, ghi vào RO, hay đọc WO đều trả `PSLVERR = 1`.
-- Ghi vào `BIAS`, `SCALE`, `OUT_ZP`, `CTRL[2:1]` trong lúc `cfg_pending = 1` cũng trả `PSLVERR`. Như vậy bus shadow đứng yên trong suốt thời gian chuyển sang domain clk.
+- Ghi vào `BIAS`, `SCALE`, `OUT_ZP`, `MODE`, `CFG_COMMIT` trong lúc `cfg_pending = 1` cũng trả `PSLVERR`. Như vậy bus shadow đứng yên trong suốt thời gian chuyển sang domain clk.
+- `enable` nằm riêng trong `CTRL`. Nếu để chung với cấu hình thì có thể deadlock: commit chờ core idle, nhưng khi `enable = 0` mà mảng còn dữ liệu thì core không bao giờ idle.
+- Ghi W1C vào `STATUS` và ghi `PERF_CTRL` đều đi qua một handshake lệnh sang domain clk, và `PREADY` chờ cho đến khi có ack.
+- Hàng A nào được nhận từ chu kỳ commit có hiệu lực trở đi thì dùng cấu hình mới.
 - Ghi `PERF_CTRL.snapshot` thì `PREADY` giữ ở 0 cho đến khi snapshot quay về qua handshake. Thời gian chờ có giới hạn, khoảng 2 chu kỳ đồng bộ mỗi chiều. Đây là chỗ dùng wait state của APB.
 
 **CDC (PCLK bất đồng bộ với clk).**
@@ -158,7 +165,7 @@ APB3, slave 32 bit, `PADDR[11:0]`, có `PREADY` và `PSLVERR`.
 | `CTRL.enable` | PCLK sang clk | level, 2FF |
 | perf snapshot | clk sang PCLK | req/ack. Core chụp các bộ đếm vào thanh ghi giữ, PCLK đọc khi nhận ack |
 | `busy`, các bit lỗi | clk sang PCLK | level / sticky qua 2FF. Xóa W1C bằng một toggle quay ngược lại |
-| reset | – | mỗi domain có một `sa_rst_sync` riêng (async assert, sync deassert, 2 tầng). Bỏ qua bằng `test_mode` |
+| reset | – | mỗi domain có một `sa_rst_sync` riêng (async assert, sync deassert, 2 tầng). Bỏ qua bằng `test_mode`. **Yêu cầu hệ thống:** `rst_n` và `PRESETn` phải được assert cùng nhau. Nếu chỉ reset một domain thì các toggle handshake có thể lệch nhau |
 
 **SDC.**
 - `set_clock_groups -asynchronous` giữa clk và PCLK.
