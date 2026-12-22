@@ -30,7 +30,7 @@ Sổ này ghi các lỗi theo mẫu **Hiện tượng → Nguyên nhân → Các
 | IR tĩnh max (VDD) | 1.446 mV | 1.526 mV |
 | GLS: syn, route zero-delay, route SDF fast | PASS | PASS (syn) |
 | GLS: route SDF slow | data errors 0, reset errors 1 (xem L-06) | chưa từng chạy |
-| ATPG | chưa chạy được (xem L-03) | 99.99% |
+| ATPG (Modus 20.1, FULLSCAN, 8 chain × 597) | TCov 99.84%, ATCov 99.99% (172120/172392, 271 redundant, 1 untested) | 99.99% |
 
 Thời gian chạy trên Alma: synth 297 s, PnR 01–04 khoảng 6 phút, 05 347 s, 06 286 s, 07 123 s, 08 269 s.
 
@@ -52,7 +52,7 @@ Thời gian chạy trên Alma: synth 297 s, PnR 01–04 khoảng 6 phút, 05 347
 - **Bằng chứng.** `logs/05_cts.log1:5928: STAGE_05_CTS_DONE`.
 - **Giả thuyết, chưa kiểm chứng.** Lần chạy đầu ở lab (`pnr.out`) fail ở `06_route` với 4 error, và log đó bị lần chạy sau (`pnr_run2.out`) ghi đè. Rất có thể đó cũng là cùng cơ chế log cũ/mới này.
 
-## L-03. ATPG Modus 20.1 trên Alma (chưa xong)
+## L-03. ATPG Modus 20.1 trên Alma (đã sửa)
 
 | Lần | Cách chạy | Kết quả |
 |---|---|---|
@@ -64,9 +64,13 @@ Thời gian chạy trên Alma: synth 297 s, PnR 01–04 khoảng 6 phút, 05 347
 | 6 | Như lần 5, chạy bản script đã bỏ `set_option`, `set_db stop_on_severity`, `-messagecounteach` | Lỗi `line 28: ... invalid command name "get_parse_style"` (`build_model`). |
 | 7 | `modus_env.sh` (license) + wrapper `~/bin/modus` | `create_app` |
 
-- **Kết luận tạm thời.** License đã giải quyết được. Vấn đề còn lại là framework Tcl của Modus 20.1 nạp không đầy đủ khi chạy batch trên Alma. Chế độ NODISPLAY thiếu các lệnh `set_option` và `get_parse_style`. Chế độ có DISPLAY thì thiếu `create_app`. Lỗi không nằm ở script do Genus sinh ra: dòng `set_option stdout summary` có sẵn trong script lab, và lab chạy được.
-- **Đã làm.** `run_atpg.sh` mới: không source `flow_config.sh`, `unset DISPLAY`, `source ~/modus_env.sh`, chạy bản script đã patch, có `timeout` để không treo ở prompt.
-- **Còn lại.** Cần cách khởi động Modus đã chạy được trên máy này.
+- **Nhận định sau 7 lần thử.** License đã giải quyết. Framework Tcl của Modus 20.1 nạp không đủ khi chạy batch. Lỗi không nằm ở script do Genus sinh ra: dòng `set_option stdout summary` có sẵn trong script lab, và lab chạy được (trên máy khác).
+- **Nguyên nhân 1: thiếu shared library.** Trong `fwinit.tcl`, lệnh nạp lib được bọc trong `catch {load $getdb}`, nên khi lỗi thì không báo gì. `ldd tb/lib/64bit/libTBXgetset.so` cho `not found` với `libmpi.so.40`, `libopen-pal.so.40`, `libitcl3.4.so`, `libicu*.so.42` và `liboa*.so`. Cả 5 nhóm lib đều có trong cây cài đặt (`tb/openmpi/lib`, `tcltk/install/lib`, `lib/64bit/RHEL/RHEL7`, `oa_v22.60.030/lib/linux_rhel60_64/opt`), nhưng launcher không thêm các thư mục này trên Alma 9. Các lệnh C `create_app`, `get_parse_style`, `define_metric`... nằm trong `libTBXgetset.so`/`libTBXmetric.so`, nên khi lib không nạp được thì mất hết.
+- **Nguyên nhân 2: bản cài bị sửa tay.** `/opt/eda/cadence/MODUS201` là squashfs read-only. 4 file `fwinit.tcl`, `fwPrompt.tcl`, `fwTui.tcl`, `fwComplete.tcl` có mtime 2026-11-28, các file khác là 2022-05-03. `fwinit.tcl` bị chèn 24 dòng stub rỗng trước header Cadence, `fwTui.tcl` bị chèn 1 dòng. Trong số đó có `namespace eval TCM { proc defineCmdArg {args} {} }`, `proc set_db {args} {}`, `proc get_db {args} { return "modus" }`. Dòng `source .../etc/stylus/styluskit.modus.tcl` cũng bị comment thành `# #`. Có lẽ những stub này được thêm vào để Modus khởi động được khi lib còn thiếu. Hệ quả là stub `TCM::defineCmdArg` ghi đè lệnh C thật, nên mọi lệnh mất bảng tham số và báo `ERROR (TCM-96): Failed to parse arguments for command "vpwd" because arguments have not been defined for the command.`
+- **Cách sửa (không động vào bản cài).**
+  1. `synthesis/modus_overlay.sh`: copy `tb/tcl` (13 MB) sang `~/eda_overlay/modus201_tcl`, xóa 24 + 1 dòng stub, mở lại dòng `styluskit`. Trước khi sửa, script kiểm đúng layout stub; nếu bản cài thay đổi thì dừng. Bản copy là file của Cadence nên để ngoài repo.
+  2. `synthesis/run_atpg.sh` dùng các biến Engineering Hot Fix có sẵn của launcher (`modus -helpehf`): `QF_TCL_PATH` trỏ vào overlay, `QF_LD_LIBRARY_PATH` thêm 4 thư mục lib. Script vẫn giữ `unset DISPLAY`, `source ~/modus_env.sh` và `timeout`. Script Genus gốc `runmodus.atpg.tcl` chạy nguyên bản, không cần patch nữa.
+- **Bằng chứng.** `run_atpg.sh` rc=0 trong 38 s, không còn `TCM-96` hay `invalid command`. `log_verify_test_structures_FULLSCAN`: 8 chain controllable/observable, mỗi chain 597 bit (4774 flop). `log_create_logic_tests_FULLSCAN_sa_top_atpg`: `Total Static 172392 172120 0 271 1 99.84 99.99`. Vector Verilog nằm ở `test_scripts/testresults/verilog/`.
 
 ## L-04. LEC `sa_dft_lec.do` còn non-equivalent (có từ lab)
 

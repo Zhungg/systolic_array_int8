@@ -1,0 +1,158 @@
+Starting Command: build_model 
+
+INFO (TDA-005): Command Line Invocation: 
+            build_model -cell sa_top -designtop sa_top -allowmissingmodules no -workdir /home/EDA/projects/systolic_array_int8/synthesis/dft_run/test_scripts -designsource /home/EDA/projects/systolic_array_int8/synthesis/dft_run/test_scripts/sa_top.test_netlist.v -messagecounteach 100 -stdout summary -techlib /home/EDA/PDK/GPDK45/gsclib045_all_v4.8/gsclib045/verilog/slow_vdd1v0_basicCells.v  [end TDA_005]
+
+INFO (TDA-014): Cadence(R) Modus(TM) DFT Software Solution, Version 20.10-p006_1, built Aug 20 2020 (linux26_64) [end TDA_014]
+
+INFO (TDA-015): Log File: /home/EDA/projects/systolic_array_int8/synthesis/dft_run/test_scripts/testresults/logs/log_build_model_122226171152-842521000 [end TDA_015]
+
+INFO (TDA-006): QF path information.
+            QF_LD_LIBRARY_PATH=/opt/eda/cadence/MODUS201/tools.lnx86/tb/openmpi/lib:/opt/eda/cadence/MODUS201/tools.lnx86/tcltk/install/lib:/opt/eda/cadence/MODUS201/tools.lnx86/lib/64bit/RHEL/RHEL7:/opt/eda/cadence/MODUS201/oa_v22.60.030/lib/linux_rhel60_64/opt 
+[end TDA_006]
+
+INFO (TDA-007): Job Information:
+            Date Started: Tuesday Dec 22 17:11:52 2026  +07
+            Host machine is <license_server>, x86_64 running Linux 6.18.33.2-microsoft-standard-WSL2.
+            This job is process number 61800.
+[end TDA_007]
+
+INFO (TDA-009): Options/Values information.
+            (options marked with '*' have program generated values,
+             options marked with '+' were specified to default.)
+
+            -WORKDIR /home/EDA/projects/systolic_array_int8/synthesis/dft_run/test_scripts
+
+            -designtop sa_top
+            -TECHLIB /home/EDA/PDK/GPDK45/gsclib045_all_v4.8/gsclib045/verilog/slow_vdd1v0_basicCells.v
+            -LOGFILE /home/EDA/projects/systolic_array_int8/synthesis/dft_run/test_scripts/testresults/logs/log_build_model_122226171152-842521000
+            -STDOUT summary
+            -messagecounteach 100
+            -DESIGNSOURCE /home/EDA/projects/systolic_array_int8/synthesis/dft_run/test_scripts/sa_top.test_netlist.v
+          + -allowmissingmodules no
+[end TDA_009]
+INFO (TFW-117): Modus checked out a Modus_Test license.  [end TFW_117] 
+INFO (TEI-195): Build Model - Controller starting: [end TEI_195] 
+
+
+Search Order  1:  "/home/EDA/projects/systolic_array_int8/synthesis/dft_run/test_scripts/sa_top.test_netlist.v"
+Search Order  2:  "/home/EDA/PDK/GPDK45/gsclib045_all_v4.8/gsclib045/verilog/slow_vdd1v0_basicCells.v"
+
+
+
+Reading Verilog data from /home/EDA/projects/systolic_array_int8/synthesis/dft_run/test_scripts/sa_top.test_netlist.v
+
+Verilog Parser complete - 1 modules, 0 gates, 0 user defined primitives.
+
+
+Reading Verilog data from /home/EDA/PDK/GPDK45/gsclib045_all_v4.8/gsclib045/verilog/slow_vdd1v0_basicCells.v
+
+Verilog Parser complete - 489 modules, 1844 gates, 14 user defined primitives.
+
+
+
+INFO (TEI-196): Build Model - Hierarchical Model Build starting: [end TEI_196] 
+
+WARNING (TEI-110): Pin 'P01DATA' of 'cell LATCH_udp_2' has no external net connection for any usage in the design. Cell contents file: '/home/EDA/PDK/GPDK45/gsclib045_all_v4.8/gsclib045/verilog/slow_vdd1v0_basicCells.v'.  [end TEI_110] 
+WARNING (TEI-110): Pin 'v' of 'cell altos_dff_r' has no external net connection for any usage in the design. Cell contents file: '/home/EDA/PDK/GPDK45/gsclib045_all_v4.8/gsclib045/verilog/slow_vdd1v0_basicCells.v'.  [end TEI_110] 
+
+
+Number of blocks in the hierarchical model is: 185,606.
+
+Number of technology library cell instances in the hierarchical model is: 19,117.
+
+
+INFO (TEI-197): Build Model - Hierarchical Model Build completed. [end TEI_197] 
+
+
+
+INFO (TEI-198): Build Model - Flat Model Build starting: [end TEI_198] 
+
+ defaultTIE = X
+ defaultDFN = T
+
+
+INFO (TLM-055): Design Summary
+                --------------
+
+Hierarchical Model:                  Flattened Model:
+        185,606  Blocks                     133,514  Blocks
+        555,406  Pins                       133,514  Nodes
+        325,215  Nets
+
+Primary Inputs:                      Primary Outputs:
+        143  Input Only                       265  Output Only
+          0  Input/Output                       0  Input/Output
+        143  Total Inputs                     265  Total Outputs
+
+Tied Nets:                           Dotted Nets:
+      4,774  Tied to 0                          0  Two-State
+          0  Tied to 1                          0  Three-State
+          0  Tied to X                          0  Total Dotted Nets
+      4,774  Total Tied Nets
+
+Selected Primitive Functions:
+          0  Clock Chopper (CHOP) primitives 
+          0  RAMs
+          0  ROMs
+          0  TSDs
+          0  Resistors
+          0  Transistors
+          0  Latches
+
+
+      4,774  Rising  Edge Flop w/Reset Port
+      4,774  Total Flops
+
+     19,117  Technology Library Cell Instances
+
+[end TLM_055] 
+Optimization removed logic for 2 of 45 cells in this design.
+
+Optimization removed a total of 0 tied Latch Ports.
+Optimization removed a total of 0 non-controlling inputs.
+Optimization removed a total of 38,192 dangling logic nodes.
+
+
+
+INFO (TEI-199): Build Model - Flat Model Build completed.  [end TEI_199] 
+
+
+INFO (TDA-001): Maximum Memory used during the run and Cumulative Time in hours:minutes:seconds:
+
+                  Total Memory =          142,006,432  bytes
+
+                      CPU Time =    0:00:01.23
+                  Elapsed Time =    0:00:04.04                    [end TDA_001]
+
+
+
+INFO (TEI-200): Build Model - Controller completed. [end TEI_200] 
+
+INFO (TFW-119): Modus checked in a Modus_Test license.  [end TFW_119] 
+
+
+
+-------------------------------------------------------------------------------
+*                      Message Summary                                        *
+-------------------------------------------------------------------------------
+ Count  Number             First Instance of Message Text
+------- ------             ------------------------------
+
+  INFO Messages...
+      1 INFO (TEI-195): Build Model - Controller starting:  
+      1 INFO (TEI-196): Build Model - Hierarchical Model Build starting:  
+      1 INFO (TEI-197): Build Model - Hierarchical Model Build completed.  
+      1 INFO (TEI-198): Build Model - Flat Model Build starting:  
+      1 INFO (TEI-199): Build Model - Flat Model Build completed.   
+      1 INFO (TEI-200): Build Model - Controller completed.  
+      1 INFO (TFW-117): Modus checked out a Modus_Test license.   
+      1 INFO (TFW-119): Modus checked in a Modus_Test license.   
+      1 INFO (TLM-055): Design Summary
+
+  WARNING Messages...
+      2 WARNING (TEI-110): Pin 'P01DATA' of 'cell LATCH_udp_2' has no external net connection for any usage in the design. Cell contents file: '/home/EDA/PDK/GPDK45/gsclib045_all_v4.8/gsclib045/verilog/slow_vdd1v0_basicCells.v'.   
+
+ For a detailed explanation of a message and a suggested user response execute 'msgHelp <message id>'.  For example: msgHelp TDA-009
+
+-------------------------------------------------------------------------------

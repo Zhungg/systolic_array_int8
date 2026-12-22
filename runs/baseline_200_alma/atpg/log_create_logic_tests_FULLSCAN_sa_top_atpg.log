@@ -1,0 +1,143 @@
+Starting Command: create_logic_tests 
+
+INFO (TDA-005): Command Line Invocation: 
+            create_logic_tests -testmode FULLSCAN -experiment sa_top_atpg -workdir /home/EDA/projects/systolic_array_int8/synthesis/dft_run/test_scripts -stdout summary  [end TDA_005]
+
+INFO (TDA-014): Cadence(R) Modus(TM) DFT Software Solution, Version 20.10-p006_1, built Aug 20 2020 (linux26_64) [end TDA_014]
+
+INFO (TDA-015): Log File: /home/EDA/projects/systolic_array_int8/synthesis/dft_run/test_scripts/testresults/logs/log_create_logic_tests_FULLSCAN_sa_top_atpg_122226171204-528829000 [end TDA_015]
+
+INFO (TDA-006): QF path information.
+            QF_LD_LIBRARY_PATH=/opt/eda/cadence/MODUS201/tools.lnx86/tb/openmpi/lib:/opt/eda/cadence/MODUS201/tools.lnx86/tcltk/install/lib:/opt/eda/cadence/MODUS201/tools.lnx86/lib/64bit/RHEL/RHEL7:/opt/eda/cadence/MODUS201/oa_v22.60.030/lib/linux_rhel60_64/opt 
+[end TDA_006]
+
+INFO (TDA-007): Job Information:
+            Date Started: Tuesday Dec 22 17:12:04 2026  +07
+            Host machine is <license_server>, x86_64 running Linux 6.18.33.2-microsoft-standard-WSL2.
+            This job is process number 61951.
+[end TDA_007]
+
+INFO (TDA-009): Options/Values information.
+            (options marked with '*' have program generated values,
+             options marked with '+' were specified to default.)
+
+            -WORKDIR /home/EDA/projects/systolic_array_int8/synthesis/dft_run/test_scripts
+            -TESTMODE FULLSCAN
+            -EXPERIMENT sa_top_atpg
+
+            -LOGFILE /home/EDA/projects/systolic_array_int8/synthesis/dft_run/test_scripts/testresults/logs/log_create_logic_tests_FULLSCAN_sa_top_atpg_122226171204-528829000
+            -STDOUT summary
+[end TDA_009]
+
+
+INFO (TFW-117): Modus checked out a Modus_Test license.  [end TFW_117] 
+****************************************************************************************************
+Coverage Definitions:
+ #Faults  : Number of Active Faults (observable).
+ #Tested  : Number of Active Faults marked tested.
+ #Possibly: Number of Active Faults marked possibly tested
+            (good value is 0 or 1; fault value is X).
+ #Redund  : Number of Active Faults untestable due to redundancy.
+ #Untested: Number of Active Faults untested.
+ %TCov  (%Test Coverage)                      : #Tested / #Faults
+ %ATCov (%Adjusted TCov)                      : #Tested / (#Faults-#Redund)
+****************************************************************************************************
+****************************************************************************************************
+                           Testmode Statistics: FULLSCAN
+
+                           #Faults      #Tested    #Possibly      #Redund    #Untested  %TCov %ATCov
+Total Static                172392            0            0            0       172392   0.00   0.00
+
+                            Global Statistics
+
+                           #Faults      #Tested    #Possibly      #Redund    #Untested  %TCov %ATCov
+Total Static                172392            0            0            0       172392   0.00   0.00
+****************************************************************************************************
+
+*************************************************************************************************************
+INFO (TTC-110): Starting Scan Test generation                                                   [end TTC_110] 
+
+INFO (TDA-220):   --- Tests ---   Faults     ---- ATCov ----   -- Faults --   - Elapsed Time -  [end TDA_220] 
+INFO (TDA-220):    Sim.    Eff.  Detected    Tmode    Global     Untested                       [end TDA_220] 
+INFO (TDA-220):      1       1      38228    22.18%   22.18%       134164           00:00.26    [end TDA_220] 
+INFO (TTC-110): Ending Scan Test generation                                                     [end TTC_110] 
+*************************************************************************************************************
+
+*************************************************************************************************************
+INFO (TTC-110): Starting Reset/Set Test Generation                                              [end TTC_110] 
+
+INFO (TDA-220):   --- Tests ---   Faults     ---- ATCov ----   -- Faults --   - Elapsed Time -  [end TDA_220] 
+INFO (TDA-220):    Sim.    Eff.  Detected    Tmode    Global     Untested                       [end TDA_220] 
+INFO (TDA-220):      1       1       4775    24.94%   24.94%       129389           00:00.52    [end TDA_220] 
+INFO (TTC-110): Ending Reset/Set Test Generation                                                [end TTC_110] 
+*************************************************************************************************************
+
+*************************************************************************************************************
+INFO (TTC-110): Starting Static Logic Test generation                                           [end TTC_110] 
+
+INFO (TDA-220):   --- Tests ---   Faults     ---- ATCov ----   -- Faults --   - Elapsed Time -  [end TDA_220] 
+INFO (TDA-220):    Sim.    Eff.  Detected    Tmode    Global     Untested                       [end TDA_220] 
+INFO (TDA-220):     16      16     123713    96.71%   96.71%         5672           00:04.05    [end TDA_220] 
+INFO (TDA-220):     32      32       5404    99.97%   99.97%           44           00:04.65    [end TDA_220] 
+INFO (TDA-220):     33      32          0    99.99%   99.99%            1           00:04.68    [end TDA_220] 
+INFO (TDA-221):     33      32          0    99.99%   99.99%            1           00:04.68    [end TDA_221] 
+INFO (TDA-220):     34      32          0    99.99%   99.99%            1           00:04.71    [end TDA_220] 
+INFO (TTC-110): Ending Static Logic Test generation                                             [end TTC_110] 
+*************************************************************************************************************
+
+****************************************************************************************************
+                           Testmode Statistics: FULLSCAN
+
+                           #Faults      #Tested    #Possibly      #Redund    #Untested  %TCov %ATCov
+Total Static                172392       172120            0          271            1  99.84  99.99
+
+                            Global Statistics
+
+                           #Faults      #Tested    #Possibly      #Redund    #Untested  %TCov %ATCov
+Total Static                172392       172120            0          271            1  99.84  99.99
+****************************************************************************************************
+
+
+              ----Final Pattern Statistics----
+
+ Test Section Type                       # Test Sequences
+----------------------------------------------------------
+ Scan                                           1
+ Logic                                          33
+----------------------------------------------------------
+ Total                                          34
+
+(I) File(s) generated (bytes and name):
+
+         602112 /home/EDA/projects/systolic_array_int8/synthesis/dft_run/test_scripts/tbdata/faultStatus.FULLSCAN.sa_top_atpg
+         937936 /home/EDA/projects/systolic_array_int8/synthesis/dft_run/test_scripts/tbdata/TBDbin.FULLSCAN.sa_top_atpg
+
+INFO (TDA-001): Maximum Memory used during the run and Cumulative Time in hours:minutes:seconds:
+
+                  Total Memory =           57,530,624  bytes
+
+                      CPU Time =    0:00:04.10
+                  Elapsed Time =    0:00:04.81                    [end TDA_001]
+
+     Date Ended:  Tuesday Dec 22 17:12:09 2026  +07
+
+INFO (TFW-119): Modus checked in a Modus_Test license.  [end TFW_119] 
+
+
+
+-------------------------------------------------------------------------------
+*                      Message Summary                                        *
+-------------------------------------------------------------------------------
+ Count  Number             First Instance of Message Text
+------- ------             ------------------------------
+
+  INFO Messages...
+     12 INFO (TDA-220):   --- Tests ---   Faults     ---- ATCov ----   -- Faults --   - Elapsed Time -   
+      1 INFO (TDA-221):     33      32          0    99.99%   99.99%            1           00:04.68     
+      1 INFO (TFW-117): Modus checked out a Modus_Test license.   
+      1 INFO (TFW-119): Modus checked in a Modus_Test license.   
+      6 INFO (TTC-110): Starting Scan Test generation                                                    
+
+ For a detailed explanation of a message and a suggested user response execute 'msgHelp <message id>'.  For example: msgHelp TDA-009
+
+-------------------------------------------------------------------------------
