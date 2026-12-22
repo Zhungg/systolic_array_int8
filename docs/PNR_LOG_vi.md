@@ -131,6 +131,50 @@ Thời gian chạy trên Alma: synth 297 s, PnR 01–04 khoảng 6 phút, 05 347
 - Ở multi, đường găng là `u_array_g_row[3].g_col[4].u_pe_g_mac_pipe.prod_q_reg[14]/D` (FUNC_SETUP_VIEW, SS + rcworst 125 C). Thông số: data path 4.571 ns, setup 0.191, uncertainty 0.150, required 4.626, slack 0.050. Cả top 10 path đều kết thúc ở `prod_q_reg[14]`, tức tầng nhân INT8 vào thanh ghi pipeline.
 - Hệ quả: với signoff đa corner + derate, 200 MHz chỉ còn dư 50 ps. Fmax suy ra từ baseline 1 corner (≈ 229 MHz) không còn đúng.
 
+## S0 (chuẩn bị v2): kiểm tool và DRC/LVS signoff trên layout v1 3.6 ns
+
+Thực hiện ngày 2026-12-23. Log nằm ở `~/s0_tooltest` (ngoài repo).
+
+- **Tool chạy được:**
+  - Tempus, Voltus, Conformal (checkout Conformal_Ultra/Asic), Xcelium `-coverage`, PVS DRC/LVS.
+  - VCS + `simv -cm` + URG, PrimeTime, Formality, DC (sau khi sửa L-12).
+- **Tool không dùng được:**
+  - Calibre: có binary nhưng gpdk045 không có deck Calibre.
+  - Assura: có deck nhưng không có binary.
+  - IMC: không có. Xcelium vẫn ghi `cov_work/*.ucd`, chỉ là không có tool để xuất báo cáo.
+- **License Cadence:** loại uncounted node-locked. `lmstat` báo `lmgrd is not running` nhưng tool vẫn chạy, nên muốn kiểm license thì phải chạy thử tool.
+- **PVS DRC** (`$GPDK/pvs/pvlDRC.rul`, 562 rule) trên `runs/p3p6_u60_multi/results/sa_top_final.gds`: `Total DRC Results : 0`, chạy 45 s.
+- **PVS LVS** (`$GPDK/pvs/pvlLVS.rul`) trên cùng layout: `Run Result : MATCH`. Hai bên đều có 251519 device sau reduction, 85364 net, 338 pin. Chạy 98 s, peak 895 MB. Phải sửa L-09, L-10, L-11 mới đạt được kết quả này.
+
+## L-09. LVS: subckt của std cell bị stub Verilog đè lên (đã sửa)
+
+- **Hiện tượng.** PVS LVS báo `MISMATCH`, với `251519 insts vs 52045 insts`. Bên schematic vẫn giữ nguyên cell (ADDFX1 ×2687…) mà không bung ra transistor. Log có `WARNING (NVN-13255): Duplicated cell name 'XOR2XL' is defined in both cdl netlist ... and verilog netlist ...`.
+- **Nguyên nhân.** `sa_top_postroute_pg.v` chứa 84 `module` stub cho chính các std cell (chỉ có port, không có nội dung). PVS dùng các stub này thay cho `.SUBCKT` thật trong `gsclib045.cdl`. Đổi thứ tự file (CDL đứng trước) cũng không giải quyết được.
+- **Cách sửa.** Dùng awk chỉ giữ lại `module sa_top` để làm schematic LVS, khai báo `schematic_path` cho CDL rồi tới Verilog trong rule file. Với v2, sửa tận gốc bằng cách cho `07_finish` xuất netlist LVS không kèm module của leaf cell.
+- **Bằng chứng.** Sau khi sửa, schematic được bung ra transistor (MP/MN khớp với layout).
+
+## L-10. LVS theo hierarchy (`-automatch`): cell mất PMOS (đã sửa bằng compare flat)
+
+- **Hiện tượng.** Với `-automatch`, 12/84 cell mismatch. Ví dụ INVX1: `Layout Inst : ** missing inst ** | Schematic Inst : Mmp0`, `Schematic Pin: VDD` bị thiếu. BUFX2 và SDFFRHQX1 thì `extra pins`.
+- **Nguyên nhân.** Khi tách từng cell ra để extract riêng, cell không có NWELL/implant của vùng xung quanh: các lớp này được vẽ ở mức top hoặc hình thành nhờ cell kế bên ghép vào. Vì vậy PMOS không được nhận diện. Đây không phải lỗi của layout.
+- **Cách sửa.** Compare flat (bỏ `-automatch`). Block có khoảng 250k device nên chạy flat chỉ mất 98 s.
+- **Bằng chứng.** Chạy flat thì MP/MN unmatched = 0, net 85364 : 85364.
+
+## L-11. LVS: filler rỗng trong netlist (đã sửa)
+
+- **Hiện tượng.** Chạy flat vẫn `MISMATCH`, với 251519 : 278488. Bên schematic thừa 26969 instance (FILL1 ×10013, FILL2 ×9195…). Mọi transistor đều đã khớp.
+- **Nguyên nhân.** Netlist PG có chứa filler. `.SUBCKT FILL*` trong CDL rỗng, không có device nào, nên phía layout không có gì để so với chúng.
+- **Cách sửa.** Thêm `lvs_delete_cell FILL1 FILL2 FILL4 FILL8 FILL16 FILL32 FILL64;` vào rule. Rule file chạy được lưu ở `~/s0_tooltest/pvlLVS_sa_top_working.rul`.
+- **Bằng chứng.** `251519 insts vs 251519 insts ... -match`, `Run Result : MATCH`.
+- **Ghi chú.** Còn 10 cảnh báo `Different labels for net`, ví dụ `c_out[246]`…`c_out[252]` cùng nằm trên một net. Đây không phải short. Các bit cao của bộ tích lũy 32 bit chỉ là bit dấu lặp lại, nên Genus gộp chúng vào một net, và 408 port còn 338 pin khi compare. Hướng xử lý ở v2 là thu `ACC_W` lại cho đúng.
+
+## L-12. Synopsys: biến license trỏ sai server (đã sửa trong script)
+
+- **Hiện tượng.** `vcs`: `Server node is down or not responding`. `pt_shell`: `Checkout of 'PrimeTime' license failed`. `fm_shell`: `License Failure (-96)`.
+- **Nguyên nhân.** `~/.bashrc` đặt `SNPSLMD_LICENSE_FILE=27001@<old_license_server>`, mà host này không phân giải được. Server thật (`lmgrd` + `snpslmd`) chạy ngay trên Alma ở port 27080.
+- **Cách sửa.** Theo đồng ý của chủ máy, chỉ `export SNPSLMD_LICENSE_FILE=27080@<license_server>` trong script của flow, sau `source ~/.bashrc`. Không sửa `~/.bashrc`.
+- **Bằng chứng.** `lmstat -c 27080@<license_server>` báo `license server UP`. vcs/simv/urg/pt_shell/fm_shell/dc_shell đều trả rc=0.
+
 ## Các phát hiện khác khi port
 
 - `gpdk045_v_6_0/soce/streamOut.map` của PDK chỉ map tới Metal9/Via8. Nếu dùng map này, ring và stripe M10/M11 sẽ mất khỏi GDS. Flow dùng `physical_design/config/streamOut_gpdk045*.map` (Metal10 = 152, Via9 = 151, Metal11 = 162, Via10 = 161, khớp `gpdk045.layermap` và `pvlDRC.rul`/`pvlLVS.rul`). Ring và stripe giữ ở M10/M11.
