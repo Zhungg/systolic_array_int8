@@ -104,6 +104,33 @@ Thời gian chạy trên Alma: synth 297 s, PnR 01–04 khoảng 6 phút, 05 347
 - **Nguyên nhân.** Dòng `Minimum, Average, Maximum IR Drop: 0.000V, 1.136mV, 1.446mV` trong `08_rail.log` là của **VSS**. Phần VDD trong các report text in điện áp node đã làm tròn tới 1 mV (`0.899V`), nên không đọc được drop chính xác từ đó.
 - **Cách sửa.** `collect_metrics.py` đọc `Reports/EIVDB/eivdb-summary.json`, file có giá trị đầy đủ độ chính xác. VDD: 0.9 − 0.898577 = 1.423 mV. VSS: 1.446 mV. Hiệu dụng (VDD − VSS theo từng instance): 0.9 − 0.897132 = 2.868 mV. Cả 3 đều dưới giới hạn 45 mV (5% VDD).
 
+## L-08. Derate OCV trong SDC bị Innovus 23.1 bỏ qua (đã sửa)
+
+- **Hiện tượng.** Ở run thử `mtest01` (MMMC=multi, stage 01), log có `**WARN: (TCLCMD-1015): The set_timing_derate command is not currently supported as a constraint which can be loaded as part of your SDC file`. Như vậy derate ±5% chưa được áp.
+- **Nguyên nhân.** Innovus 23.1 không đọc `set_timing_derate` trong SDC của constraint mode.
+- **Cách sửa.** Bỏ `constraints/sa_top_ocv_derate.sdc`. Proc `apply_timing_mode` (trong `common.tcl`, gọi sau mỗi `read_db`) gọi `set_timing_derate -delay_corner <cả 4 corner> -early 0.95 / -late 1.05 -cell_delay`. Commit f525c44.
+- **Bằng chứng.** Ở `p5p0_u60_multi`, log của các stage 01–07 có `TIMING_MODE ocv + cppr both, cell derate early 0.95 / late 1.05 on: DC_FF_RCB DC_FF_RCW DC_SS_RCB DC_SS_RCW` và không còn TCLCMD-1015.
+
+## Phase 1 + 2 ở 200 MHz: base so với multi (`runs/summary.csv`)
+
+| | `p5p0_u60_base` | `p5p0_u60_multi` |
+|---|---|---|
+| MMMC | 1 RC (.tch), 2 setup + 2 hold view | 4 RC/delay corner, 2 setup + 6 hold view, OCV + CPPR từ place, derate ±5% |
+| Setup WNS func (ns) | +0.493 | **+0.050** |
+| Hold WNS (ns) / view tệ nhất | +0.006 / FUNC_HOLD_VIEW | +0.009 / FUNC_HOLD_FF_RCW_VIEW |
+| TNS setup/hold, DRV | 0 / 0 / 0 | 0 / 0 / 0 |
+| Std cell / area (µm²) | 20108 / 74120.6 | 20838 / 75291.6 |
+| Density route | 61.63% | 62.60% |
+| Skew / insertion max (ns) | 0.037 / 0.151 | 0.046 / 0.167 |
+| Power total (mW) | 6.5165 | 6.9238 |
+| IR VDD / VSS / hiệu dụng (mV) | 1.423 / 1.446 / 2.868 | 1.811 / 1.838 / 3.649 |
+| DRC / antenna / connectivity | 0 / 0 / 0 | 0 / 0 / 0 |
+| Runtime 01–08 (s) | 1427 | 1579 |
+
+- Run base cho đúng số của baseline (WNS +0.493, hold +0.006). Phase 1 (tham số hóa) không làm đổi kết quả.
+- Ở multi, đường găng là `u_array_g_row[3].g_col[4].u_pe_g_mac_pipe.prod_q_reg[14]/D` (FUNC_SETUP_VIEW, SS + rcworst 125 C). Thông số: data path 4.571 ns, setup 0.191, uncertainty 0.150, required 4.626, slack 0.050. Cả top 10 path đều kết thúc ở `prod_q_reg[14]`, tức tầng nhân INT8 vào thanh ghi pipeline.
+- Hệ quả: với signoff đa corner + derate, 200 MHz chỉ còn dư 50 ps. Fmax suy ra từ baseline 1 corner (≈ 229 MHz) không còn đúng.
+
 ## Các phát hiện khác khi port
 
 - `gpdk045_v_6_0/soce/streamOut.map` của PDK chỉ map tới Metal9/Via8. Nếu dùng map này, ring và stripe M10/M11 sẽ mất khỏi GDS. Flow dùng `physical_design/config/streamOut_gpdk045*.map` (Metal10 = 152, Via9 = 151, Metal11 = 162, Via10 = 161, khớp `gpdk045.layermap` và `pvlDRC.rul`/`pvlLVS.rul`). Ring và stripe giữ ở M10/M11.
