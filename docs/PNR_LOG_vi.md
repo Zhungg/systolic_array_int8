@@ -408,6 +408,34 @@ Thực hiện ngày 2026-12-23. Log nằm ở `~/s0_tooltest` (ngoài repo).
 - **Cách sửa.** Dùng `TCF_INST=dut`. Sau mỗi lần chạy phải kiểm log có `STIM-0001 Found top instance /dut` và `-mode : lp_asserted`, không chỉ nhìn con số.
 - **Bằng chứng.** `logs/power_console.log` (chạy lại) có `Found top instance /dut`. Công suất `t_rand_gemm` đổi từ 12.85 mW (vectorless) xuống 3.64 mW (TCF).
 
+## L-29. Innovus 23.1 không nhận `set_max_delay -datapath_only`, ràng buộc CDC bị bỏ qua mà flow vẫn chạy tiếp (đã sửa)
+
+- **Hiện tượng.** Stage 01 lần đầu (`RUN_TAG=p3p4_u60 bash physical_design/v2/run_pnr_v2.sh 01 02`) vẫn in `STAGE_01_INIT_DONE`, nhưng log có:
+  `**ERROR: (TCLCMD-1313): Unsupported extra argument '-datapath_only' in command 'set_max_delay'. ... (File .../sa_top_v2_func.sdc, Line 13)` (và Line 14), cùng dòng `Reading of timing constraints file ... completed, with 0 Warnings and 2 Errors.`
+- **Nguyên nhân.** `gen_sdc_v2.sh` giả định Innovus/Tempus hiểu `-datapath_only`, như PrimeTime. `help set_max_delay` trong Innovus 23.1 không có option này. Lệnh bị bỏ, nên hai đường CDC clk↔pclk không còn giới hạn max delay. Driver v1 chỉ kiểm `STAGE_xx_DONE` nên không bắt được lỗi.
+- **Cách sửa.**
+  - `gen_sdc_v2.sh` có thêm `SDC_TOOL=innovus`. Biến thể này ghi `set_max_delay <T> -ignore_clock_latency -from [get_clocks A] -to [get_clocks B]` (`help`: "Defines path as combinational w/o clock latency"), kèm `set_false_path -hold` theo cả hai chiều để bỏ hold check, tương đương phần `-datapath_only` làm ngầm.
+  - `run_pnr_v2.sh` gọi gen với `SDC_TOOL=innovus`, và **fail stage nếu log có bất kỳ `**ERROR` nào**.
+  - `01_init.tcl` có thêm 2 report CDC (`report_timing -from [get_clocks clk] -to [get_clocks pclk]` và chiều ngược lại).
+- **Bằng chứng** (`physical_design/v2_runs/p3p4_u60/logs/01_init.log1`): không còn `**ERROR`. `reports/init/cdc_clk_to_pclk.rpt`: `MET (9.506 ns) Path Delay Check`, `Required Time:= 9.815`. `cdc_pclk_to_clk.rpt`: `MET (2.895 ns)`, `Required Time:= 3.194`.
+
+## L-30. Driver PnR v2 bị `flow_config.sh` (v1) ghi đè `SYN_TAG` và `CLK_PERIOD` (đã sửa)
+
+- **Hiện tượng.** Lần 1: `netlist not found in .../synthesis/v2_runs/p3p4_u60/outputs`. Lần 2: `*** s4a_p3p4 was synthesized for 3.4\n10.0 ns, not 5.0 ns`.
+- **Nguyên nhân.**
+  - `flow_config.sh` đặt `SYN_TAG=${SYN_TAG:-$RUN_TAG}` và `CLK_PERIOD` mặc định 5.0. Driver lại đặt giá trị mặc định của v2 **sau khi** source file này.
+  - Lệnh `grep -m1 -oE 'CLK_PERIOD=...'` bắt cả `PCLK_PERIOD=10.0` trên cùng dòng header SDC.
+- **Cách sửa.** Lưu `SYN_TAG`/`CLK_PERIOD` của người gọi (mặc định `s4a_p3p4` / 3.4) trước khi source `flow_config.sh`, rồi export lại. Đọc chu kỳ synth bằng `sed -n 's/^# CLK_PERIOD=\([0-9.]*\) .*/\1/p'`.
+- **Bằng chứng.** Dòng đầu của lần chạy 3: `=== run dir .../v2_runs/p3p4_u60  (period 3.4 ns, pclk 10.0 ns, util 0.60, syn s4a_p3p4)`. 01 và 02 đều DONE.
+
+## S5: import + floorplan (run `p3p4_u60`, 3.4 ns, UTIL 0.60)
+
+| Stage | Kết quả |
+|---|---|
+| 01 import | 56270 instance / 498 port / 64365 net, 8 view, 0 `**ERROR` (sau L-29). `time_design -pre_place` WNS +0.369 ns, 0 vi phạm. CDC MET +9.506 / +2.895 ns |
+| 01 ghi nhận | Recovery −4.572 ns (615 endpoint) do `rst_apb_n` fanout 615 / `rst_core_n` fanout 1229 chưa có buffer trước place. Kiểm lại sau `place_opt_design` (stage 04) |
+| 02 floorplan | Core 590.60 × 589.95 µm, die 602.60 × 602.11 µm, util 59.99%. 498/498 pin hợp lệ (trái 67 / trên 67 / dưới 258 / phải 106) |
+
 ## S4: kết quả trên netlist chốt `s4a_p3p4` (3.4 ns, PLE rcworst)
 
 | Hạng mục | Tool | Kết quả |

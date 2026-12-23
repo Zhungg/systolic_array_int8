@@ -72,3 +72,5 @@ tb/v2/lint/
 spyglass/work/
 ccd/work/
 equivalence_checking/v2/work/
+# v2 P&R run directories (databases, logs, raw reports)
+physical_design/v2_runs/
