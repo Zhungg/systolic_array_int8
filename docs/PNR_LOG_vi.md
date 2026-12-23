@@ -369,6 +369,37 @@ Thực hiện ngày 2026-12-23. Log nằm ở `~/s0_tooltest` (ngoài repo).
   - RTL → `fv_map`: `Hierarchical Comparison PASS`, `Total Equivalent modules = 78`.
   - Kết luận của dofile: `LEC Comparison PASS`, `Flatten Comparison PASS`, `Hierarchical Comparison PASS`.
 
+## L-26. Genus: 2.4 ns chỉ đạt khi không tính dây; bật PLE thì trượt −873 ps (đã sửa bằng cách chọn lại chu kỳ = 3.4 ns)
+
+- **Hiện tượng.** G6 (`dft_p2p4`, không PLE) đạt 2.4 ns với WNS 0, diện tích 170121 µm². Chạy lại cùng RTL và cùng SDC, chỉ bật PLE: `CLK_PERIOD=2.4 PLE=1 RUN_TAG=s4a_p2p4 bash synthesis/v2/run_syn_dft.sh`.
+  - `report_qor`: `clk -872.7 -1135160.3 1793` (WNS, TNS, số đường vi phạm).
+  - Diện tích cell 272740 µm² (+60%), công suất 24.30 mW (so với 7.70 mW).
+  - Ở 2.2 ns và 2.0 ns còn tệ hơn: −1036.4 ps và −1234.7 ps.
+- **Nguyên nhân.** G6 dùng mô hình không có dây. Tải trên một net fanout-1 chỉ là cap của pin, khoảng 0.4 fF (`dft_p2p4/reports/timing_clk.rpt`). Khi có PLE (`read_physical -lefs` + `qrc_tech_file` rcworst), tải lên khoảng 3.7 fF (`s4a_p2p4/reports/timing_clk.rpt`). Đường găng dài khoảng 17 tầng nên chậm thêm khoảng 870 ps.
+  - Vi phạm phân bố đều trên cả thiết kế, không riêng một khối. Đếm bằng `read_db` rồi lọc pin D có `.slack < 0`: postproc 577, PE 704, outbuf 512 endpoint.
+  - Đường xấu nhất: bộ nhân P2 33×9 trong postproc −872 ps, clamp P4 vào outbuf −872 ps, MAC trong PE −771 ps. Vì vậy không thể sửa bằng multicycle trên `cfg_reg` (quasi-static).
+  - Diện tích tăng là thật, không phải do cách tính: LEF `SIZE 5 BY 1.71` = lib `area : 8.55` (SDFFHQX1). Genus upsize để cố đóng timing (logic 95103 lên 178880 µm²).
+  - Kết luận: G6 đạt 2.4 ns là một kết quả lạc quan, không dùng được cho PnR.
+- **Cách sửa.** Giữ nguyên RTL (freeze). Quét PLE ở 2.8 / 3.0 / 3.2 / 3.4 / 3.6 ns và chọn chu kỳ nhỏ nhất đạt timing. Chu kỳ chốt là 3.4 ns, được người dùng đồng ý ngày 2026-12-23.
+  - Cách không dùng: thêm tầng pipeline cho bộ nhân PE và postproc. Cách này phải mở freeze và chạy lại G1–G8.
+- **Bằng chứng** (`synthesis/v2_runs/s4a_p*/reports/qor.rpt`, `area.rpt`, `power.rpt`):
+
+  | Chu kỳ | 2.8 | 3.0 | 3.2 | **3.4** | 3.6 |
+  |---|---|---|---|---|---|
+  | WNS clk (ps) | −420.5 | −231.3 | −47.2 | **0** | 0 |
+  | Diện tích cell (µm²) | 274787 | 277722 | 248547 | **209036** | 204794 |
+  | Công suất (mW) | 20.73 | 19.60 | 16.09 | **12.85** | 11.18 |
+
+  WNS 0 nghĩa là Genus dừng khi chạm 0, chưa phải margin thật. Margin cho CTS và route sẽ được đo ở PnR.
+
+## S4: kết quả trên netlist chốt `s4a_p3p4` (3.4 ns, PLE rcworst)
+
+| Hạng mục | Tool | Kết quả |
+|---|---|---|
+| S4a synth + DFT | Genus 23.1, PLE (LEF + QRC rcworst) | clk WNS 0 / TNS 0, pclk +3008 ps, 209036 µm², 12.85 mW, 8756 flop, 171 ICG (TE = `scan_en`), 0 vi phạm DFT |
+| S4b ATPG | Modus 20.1, `synthesis/v2/atpg_v2.tcl` | 9 chain OK. Stuck-at **TCov 99.86% / ATCov 99.97%**. Transition **TCov 96.63% / ATCov 96.74%** (testmode). 852 sequence (1 chain + 396 stuck-at + 455 transition), 726 s |
+| S4e LEC | Conformal 23.2, dofile `write_do_lec` | **PASS**: RTL → fv_map 78/78 module, fv_map → netlist 9050/9050 |
+
 ## S3: kết quả cổng freeze (RTL cuối)
 
 | Gate | Tool | Kết quả |

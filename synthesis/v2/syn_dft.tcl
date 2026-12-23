@@ -2,7 +2,8 @@
 # syn_dft.tcl - sa_top v2: synthesis + muxed-scan DFT (RTL freeze gates G5, G6)
 #
 # Env: PROJ_ROOT, LIB_SLOW, SDC (functional SDC, Genus variant), CLK_PERIOD,
-#      PCLK_PERIOD
+#      PCLK_PERIOD; optional PLE=1 (LEF_TECH, LEF_MACRO, QRC_RCWORST):
+#      physical layout estimation instead of the zero-wire-load model (S4a)
 # DFT decisions (2026-12-23): Genus creates scan_en / scan_in_* / scan_out_*,
 # RTL keeps only test_mode; clock gating cells inserted by Genus with their
 # test enable on scan_en; 9 chains = 8 in the clk domain + 1 in the PCLK
@@ -18,6 +19,15 @@ read_libs $::env(LIB_SLOW)
 set bad_cells [get_db lib_cells */OAI32X1]
 if {[llength $bad_cells] == 0} { error "OAI32X1 not found in library - check name" }
 set_db $bad_cells .dont_use true
+
+# PLE: wire RC from the LEF + QRC tech file (rcworst = setup corner)
+if {[info exists ::env(PLE)] && $::env(PLE)} {
+    read_physical -lefs [list $::env(LEF_TECH) $::env(LEF_MACRO)]
+    set_db qrc_tech_file $::env(QRC_RCWORST)
+    puts "PLE_ON qrc=$::env(QRC_RCWORST)"
+} else {
+    puts "PLE_OFF"
+}
 
 #---------------- RTL ---------------------------------------------------------
 set files {}
@@ -134,4 +144,7 @@ write_db -to_file outputs/sa_top_v2_dft.db
 # (GLO-42 sequential merging makes a hand-written name-based LEC fail)
 write_do_lec -golden_design rtl    -revised_design outputs/sa_top_v2_dft.v     -logfile lec_rtl_to_final.log > outputs/rtl_to_final.do
 write_do_lec -golden_design fv_map -revised_design outputs/sa_top_v2_dft.v     -logfile lec_fv_map_to_final.log > outputs/fv_map_to_final.do
+
+# Modus ATPG hand-off (S4b): creates test_scripts/ (runmodus.atpg.tcl, pin assign)
+write_dft_atpg -library $::env(SIM_LIB_FUNC)
 puts "SYN_DFT_DONE"

@@ -31,3 +31,19 @@ Ràng buộc trong dofile lấy từ `define_test_signal -lec_value`:
 ## Kết quả
 
 PASS. Xem L-25 trong `docs/PNR_LOG_vi.md`. Bản thử đầu dùng dofile tự viết, map theo tên, nên fail vì Genus đã gộp flop (GLO-42).
+
+## S4e: LEC trên netlist chốt `s4a_p3p4` (3.4 ns, PLE)
+
+`run_lec_v2.sh` nhận thêm `RUN_TAG`. Mặc định vẫn là `dft_p<period>`. Console ghi vào `equivalence_checking/v2/work/<RUN_TAG>/`.
+
+```bash
+CLK_PERIOD=3.4 RUN_TAG=s4a_p3p4 bash equivalence_checking/v2/run_lec_v2.sh
+# bên trong, chạy lần lượt trong synthesis/v2_runs/s4a_p3p4:
+lec -xl -nogui -dofile outputs/rtl_to_final.do    </dev/null > equivalence_checking/v2/work/s4a_p3p4/rtl_to_final.console 2>&1
+lec -xl -nogui -dofile outputs/fv_map_to_final.do </dev/null > equivalence_checking/v2/work/s4a_p3p4/fv_map_to_final.console 2>&1
+```
+
+| Dofile | Thời gian | Kết quả (trích console) |
+|---|---|---|
+| `rtl_to_final.do` | 1036 s | `Hierarchical compare : Equivalent`, `Total Equivalent modules = 78`, `Not-mapped DFF/DLAT is detected: no`, `LEC Comparison PASS` |
+| `fv_map_to_final.do` | 69 s | 9050/9050 Equivalent (294 PO + 8756 DFF), `0 Non-equivalent point(s) reported`, `6. Compare Results: PASS` |

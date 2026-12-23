@@ -60,4 +60,58 @@
   ```
 - **Cú pháp đã kiểm bằng `-help`:** `define_test_clock`, `define_scan_chain`, `define_test_signal`. Danh sách attribute lấy bằng `get_db attributes *clock_gating*test*`.
 - **Kết quả:** xem bảng S3 và L-23, L-24 trong `docs/PNR_LOG_vi.md`. Một lần chạy mất khoảng 1050–1180 s.
+- **Sinh lại hand-off cho Modus từ DB** (run G5 được tạo trước khi `syn_dft.tcl` có `write_dft_atpg`):
+  ```bash
+  cd synthesis/v2_runs/dft_p2p4
+  DB=outputs/sa_top_v2_dft.db genus -no_gui -batch -files ../../v2/write_atpg_from_db.tcl -log logs/genus_wratpg </dev/null > logs/wratpg_console.log 2>&1
+  ```
+  Trong file: `read_db $::env(DB)` rồi `write_dft_atpg -library $::env(SIM_LIB_FUNC)`. Kết quả là thư mục `test_scripts/`.
 - **Lỗi trong script kiểm tra của tôi:** `.is_scan` và `.is_integrated_clock_gate` đều báo `Unrecognized attribute. [TUI-183]`. Đã chuyển sang lọc ICG bằng `.base_cell.name == TLATNTSCA*`.
+
+## S4a: synth + DFT với PLE (dây ước lượng từ LEF + QRC), quét chu kỳ
+
+- **Script:** `synthesis/v2/run_syn_dft.sh` và `synthesis/v2/syn_dft.tcl`, giống S3, bật thêm `PLE=1`.
+- **Lệnh** (3 run chạy song song, mỗi run 1 license Genus):
+  ```bash
+  CLK_PERIOD=2.4 PLE=1 RUN_TAG=s4a_p2p4 bash synthesis/v2/run_syn_dft.sh > synthesis/v2_runs/s4a_p2p4.out 2>&1 &
+  CLK_PERIOD=2.2 PLE=1 RUN_TAG=s4a_p2p2 bash synthesis/v2/run_syn_dft.sh > synthesis/v2_runs/s4a_p2p2.out 2>&1 &
+  CLK_PERIOD=2.0 PLE=1 RUN_TAG=s4a_p2p0 bash synthesis/v2/run_syn_dft.sh > synthesis/v2_runs/s4a_p2p0.out 2>&1 &
+  ```
+- **Phần PLE trong `syn_dft.tcl`** (sau `read_libs`, trước `read_hdl`):
+  ```tcl
+  read_physical -lefs [list $::env(LEF_TECH) $::env(LEF_MACRO)]
+  set_db qrc_tech_file $::env(QRC_RCWORST)
+  ```
+  - `LEF_TECH` = `/home/EDA/PDK/GPDK45/gsclib045_all_v4.8/gsclib045/lef/gsclib045_tech.lef`
+  - `LEF_MACRO` = `.../gsclib045/lef/gsclib045_macro.lef`
+  - `QRC_RCWORST` = `/home/EDA/PDK/GPDK45/gpdk045_v_6_0/qrc/rcworst/qrcTechFile`
+  - Report ghi `Interconnect mode: global` và `Area mode: physical library`. Diện tích theo LEF bằng diện tích theo lib, ví dụ `SDFFHQX1`: LEF 5 × 1.71 = 8.55, lib `area : 8.55`. Vì vậy diện tích PLE so trực tiếp được với S3.
+- **Kết quả** (`report_qor`, `report_area`, `report_power`):
+
+  | Run | Chu kỳ clk | WNS clk (ps) | TNS clk (ps) | Số đường vi phạm | WNS pclk (ps) | Diện tích cell (µm²) | Công suất (mW) | Thời gian chạy |
+  |---|---|---|---|---|---|---|---|---|
+  | `dft_p2p4` (S3, không PLE) | 2.4 ns | 0 | 0 | 0 | +4353 | 170121 | 7.70 | — |
+  | `s4a_p2p4` | 2.4 ns | −872.7 | −1135160 | 1793 | +3008 | 272740 | 24.30 | 2642 s |
+  | `s4a_p2p2` | 2.2 ns | −1036.4 | −1507103 | 2110 | +3008 | 277748 | 26.48 | 2458 s |
+  | `s4a_p2p0` | 2.0 ns | −1234.7 | −1941215 | 2292 | +3008 | 279517 | 29.34 | 2336 s |
+  | `s4a_p2p8` | 2.8 ns | −420.5 | −405990 | 1491 | +3008 | 274787 | 20.73 | 2906 s |
+  | `s4a_p3p0` | 3.0 ns | −231.3 | −164357 | 1242 | +3008 | 277722 | 19.60 | 2973 s |
+  | `s4a_p3p2` | 3.2 ns | −47.2 | −8867 | 353 | +3008 | 248547 | 16.09 | 3063 s |
+  | `s4a_p3p4` | 3.4 ns | 0 | 0 | 0 | +3008 | 209036 | 12.85 | 2065 s |
+  | `s4a_p3p6` | 3.6 ns | 0 | 0 | 0 | +3008 | 204794 | 11.18 | 1687 s |
+
+  Lượt 2 (2.8–3.6 ns) cũng chạy 5 run song song, cùng lệnh, chỉ đổi `CLK_PERIOD` và `RUN_TAG`.
+  - WNS = 0 nghĩa là Genus dừng tối ưu khi chạm 0. Đây không phải margin thật.
+  - Mọi run đều có `Total number of DFT violations: 0` (`reports/dft_rules_final.rpt`).
+
+  Cả 8 run đều đạt các điểm sau: DFT giữ nguyên (8756 flop, ICG TE = scan_en ở mọi ICG); `SYNC_FLOPS_PRESERVED = 20`; `OAI32X1_INSTANCES = 0`.
+- **Phân tích `s4a_p2p4`** (đọc lại DB bằng `read_db outputs/sa_top_v2_dft.db`, rồi chạy `report_timing -from/-to <tập flop>` và lọc pin D có `.slack < 0`):
+  - Endpoint âm theo khối: postproc `g_pp[*].u_pp` 577, PE `u_array/...u_pe` 704, `u_outbuf` 512.
+  - Phân bố slack: 1204 endpoint dưới −600 ps, 354 trong khoảng −600..−300, 235 trong khoảng −300..0.
+  - Đường xấu nhất theo từng loại:
+    - `s_q_reg` vào `ph_q_reg` (bộ nhân P2 33×9 của postproc): −872 ps.
+    - `cfg_reg` vào `u_outbuf/c_data_reg` (clamp P4): −872 ps.
+    - PE `a_bank_out_reg` vào `p_q_reg` (MAC): −771 ps.
+  - So với S3: tải trên net fanout-1 khoảng 0.4 fF ở S3 (chỉ có cap của pin, wire-load bằng 0), lên khoảng 3.7 fF ở PLE. Mỗi tầng chậm thêm vài chục ps; một đường khoảng 17 tầng nên chậm thêm khoảng 870 ps.
+  - Kết luận: 2.4 ns ở S3 chỉ đạt nhờ mô hình không tính dây. Có dây (rcworst) thì không chu kỳ nào trong khoảng 2.0–2.4 ns đạt. Diện tích tăng 60% vì Genus upsize cell (logic từ 95103 lên 178880 µm²) để cố đóng timing.
+- **Chu kỳ nhỏ nhất đạt timing với PLE rcworst:** 3.4 ns (294 MHz). Ở 3.2 ns còn −47 ps. Từ 3.2 ns lên 3.4 ns, diện tích giảm từ 248547 xuống 209036 µm², vì khi đã đạt timing thì Genus thôi upsize.
