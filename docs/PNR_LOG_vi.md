@@ -392,12 +392,31 @@ Thực hiện ngày 2026-12-23. Log nằm ở `~/s0_tooltest` (ngoài repo).
 
   WNS 0 nghĩa là Genus dừng khi chạm 0, chưa phải margin thật. Margin cho CTS và route sẽ được đo ở PnR.
 
+## L-27. GLS: probe `do_clear` dựng từ tên net `cmd_q[0]` bị đảo cực tính, `t_perf` fail (đã sửa trong TB)
+
+- **Hiện tượng.** GLS lần 1 (`RUN_TAG=s4a_p3p4 SEEDS="1 2 3" bash tb/v2/run_gls.sh`) cho kết quả `PASS 36 / 39`. `t_perf` fail cả 3 seed (37/42/34 lỗi), ví dụ `ERROR 2173000 during traffic PERF[0]: read 0x064 = 0x0000018a expected 0x000000b0`. Các test khác, kể cả `t_clk_ratio` (chỉ snapshot 1 lần), đều PASS.
+- **Nguyên nhân.** Trong netlist, net mang tên `cmd_q[0]` nối vào chân **QN** của `\cmd_q_reg[0]`; giá trị thật ở chân Q, tức net `n_642`:
+  `SDFFRXL \cmd_q_reg[0] (... .D (cmd_op_a[0]), ... .Q (n_642), .QN (cmd_q[0]));`
+  Genus giữ tên net nhưng đổi cực tính. Probe `do_clear = cmd_go & cmd_q[0]` vì vậy bằng 1 ở lệnh snapshot, không phải lệnh clear. Model perf trong TB bị xóa sau mỗi snapshot, nên giá trị mong đợi nhỏ hơn phần cứng. Phần cứng không sai (LEC PASS, GLS chức năng PASS).
+- **Cách sửa.** Ở nhánh `GLS` của `tb/v2/tb_sa_top.sv`, đọc bit flop qua chân Q của instance: `dut.u_core.cmd_go & dut.u_core.\cmd_q_reg[0] .Q`. Đã kiểm lại cực tính các probe khác: `rows_inside[0..4]`, `cmd_q[1..3]`, `cmd_go` nối chân Q; `busy_c`, `cfg_apply`, `do_snap` là output cổng cùng tên với RTL.
+- **Bằng chứng.** `TESTS="t_perf t_clk_ratio" SEEDS="1 2 3"` cho 6/6 PASS. Chạy lại đủ bộ: `tb/v2/work_gls/s4a_p3p4/summary.txt` có `PASS 39 / 39`.
+
+## L-28. Genus `read_tcf`: sai tên instance trong TCF, báo cáo công suất lặng lẽ quay về vectorless (đã sửa)
+
+- **Hiện tượng.** `read_tcf -tcf_instance tb_sa_top.dut <tcf>` báo `Error : STIM-1003 [StimError] No signals are monitored, this could be because of wrong dut_instance or wrong stimulus file.` Script vẫn chạy tiếp, `report_power` dùng `-mode : vectorless` và ra 12.85 mW, giống hệt bản không có TCF.
+- **Nguyên nhân.** `dumptcf -scope tb_sa_top.dut` ghi instance gốc thành `instance("dut")`, không giữ đường dẫn TB.
+- **Cách sửa.** Dùng `TCF_INST=dut`. Sau mỗi lần chạy phải kiểm log có `STIM-0001 Found top instance /dut` và `-mode : lp_asserted`, không chỉ nhìn con số.
+- **Bằng chứng.** `logs/power_console.log` (chạy lại) có `Found top instance /dut`. Công suất `t_rand_gemm` đổi từ 12.85 mW (vectorless) xuống 3.64 mW (TCF).
+
 ## S4: kết quả trên netlist chốt `s4a_p3p4` (3.4 ns, PLE rcworst)
 
 | Hạng mục | Tool | Kết quả |
 |---|---|---|
 | S4a synth + DFT | Genus 23.1, PLE (LEF + QRC rcworst) | clk WNS 0 / TNS 0, pclk +3008 ps, 209036 µm², 12.85 mW, 8756 flop, 171 ICG (TE = `scan_en`), 0 vi phạm DFT |
 | S4b ATPG | Modus 20.1, `synthesis/v2/atpg_v2.tcl` | 9 chain OK. Stuck-at **TCov 99.86% / ATCov 99.97%**. Transition **TCov 96.63% / ATCov 96.74%** (testmode). 852 sequence (1 chain + 396 stuck-at + 455 transition), 726 s |
+| S4c pattern sim | Xcelium 23.09, `synthesis/v2/run_pattern_sim.sh` | chain 8756, stuck-at 3591606, transition 3983980 compare, **0 miscompare** |
+| S4c GLS zero delay | Xcelium 23.09, `tb/v2/run_gls.sh` (TB S3, `define GLS`) | **39/39 PASS** (13 test × 3 seed), sau khi sửa L-27 |
+| S4d công suất | GLS TCF (`t_power`, clk 3.4 ns) + Genus `read_tcf` (Joules) | **14.56 mW** (vectorless 12.85 mW). 28.46 GOPS (75.6% mức sử dụng, peak 37.65 GOPS), **1.95 TOPS/W**. Trước PnR, chưa có cây clock (L-28) |
 | S4e LEC | Conformal 23.2, dofile `write_do_lec` | **PASS**: RTL → fv_map 78/78 module, fv_map → netlist 9050/9050 |
 
 ## S3: kết quả cổng freeze (RTL cuối)

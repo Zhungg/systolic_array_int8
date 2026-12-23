@@ -19,7 +19,11 @@
 module tb_sa_top;
     import sa_tb_pkg::*;
 
+`ifdef TB_TCLK
+    localparam real TCLK = `TB_TCLK;   // core clock override (S4d: the SDC period)
+`else
     localparam real TCLK = 2.4;        // core clock (S2 synthesis target)
+`endif
     localparam real DLY  = 0.1;
     localparam int  LAT  = 21;
 
@@ -50,10 +54,36 @@ module tb_sa_top;
         .PCLK(PCLK), .PRESETn(PRESETn), .PSEL(PSEL), .PENABLE(PENABLE),
         .PWRITE(PWRITE), .PADDR(PADDR), .PWDATA(PWDATA), .PRDATA(PRDATA),
         .PREADY(PREADY), .PSLVERR(PSLVERR), .irq(irq),
+`ifdef GLS
+        // scan netlist (Genus DFT): scan ports held in functional mode
+        .scan_en(1'b0),
+        .scan_in_0(1'b0), .scan_in_1(1'b0), .scan_in_2(1'b0), .scan_in_3(1'b0),
+        .scan_in_4(1'b0), .scan_in_5(1'b0), .scan_in_6(1'b0), .scan_in_7(1'b0),
+        .scan_in_8(1'b0),
+        .scan_out_0(), .scan_out_1(), .scan_out_2(), .scan_out_3(), .scan_out_4(),
+        .scan_out_5(), .scan_out_6(), .scan_out_7(), .scan_out_8(),
+`endif
         .test_mode(test_mode)
     );
 
     // white-box probes (perf model, commit point, coverage only)
+`ifdef GLS
+    // gate-level netlist: RTL-internal wires that synthesis removed are
+    // rebuilt from nets / flop outputs that the netlist keeps (S4c).
+    // A kept net name does not guarantee the RTL polarity: the net cmd_q[0]
+    // is the QN pin of cmd_q_reg[0] (PNR_LOG L-27), so flop bits are probed
+    // on the Q pin of the flop instance.
+    wire       p_rst_core_n = dut.rst_core_n;
+    wire       p_rst_apb_n  = dut.rst_apb_n;
+    wire       p_busy       = dut.u_core.busy_c;
+    wire       p_idle       = (dut.u_core.rows_inside == 5'd0);    // RTL: idle = (rows_inside == 0)
+    wire       p_en_q       = dut.u_core.en_q_reg.Q;
+    wire       p_enable_s   = dut.u_core.enable_s;
+    wire       p_cfg_apply  = dut.u_core.cfg_apply;
+    wire       p_do_clear   = dut.u_core.cmd_go & dut.u_core.\cmd_q_reg[0] .Q;   // RTL: do_clear
+    wire       p_do_snap    = dut.u_core.do_snap;
+    wire [1:0] p_bank_busy  = dut.u_core.bank_busy;
+`else
     wire       p_rst_core_n = dut.rst_core_n;
     wire       p_rst_apb_n  = dut.rst_apb_n;
     wire       p_busy       = dut.u_core.busy_c;
@@ -64,6 +94,7 @@ module tb_sa_top;
     wire       p_do_clear   = dut.u_core.do_clear;
     wire       p_do_snap    = dut.u_core.do_snap;
     wire [1:0] p_bank_busy  = dut.u_core.bank_busy;
+`endif
 
     //-------------------------------------------------------------------------
     // clocks: PCLK period = ratio x clk period, random phase (seed)
@@ -567,6 +598,21 @@ module tb_sa_top;
         run_traffic(32, 32, 0, 1);
     endtask
 
+    // S4d power workload: dense streaming (no gaps, c_ready always high),
+    // 16 tiles x 64 rows, the next weight bank loaded while a tile streams
+    task automatic t_power();
+        rdy_pct = 100;
+        bring_up(0);
+        load_w(0, rand_wmat(0), N, 0);
+        for (int t = 0; t < 16; t++) begin
+            fork
+                send_tile(t % 2, 64, 0, 0);
+                if (t + 1 < 16) load_w((t + 1) % 2, rand_wmat(0), N, 0);
+            join
+        end
+        wait_idle();
+    endtask
+
     task automatic t_corner_values();
         wmat_t w;
         int    av [3] = '{-128, -128, 127};
@@ -798,8 +844,13 @@ module tb_sa_top;
         perf_snapshot_check("after clear");
         // preset the counters near the 32-bit wrap (all bits toggle, wrap checked)
         @(posedge clk); #DLY;
+`ifdef GLS
+        // counters are flops in the netlist: no preset, the wrap is covered by RTL sim
+        dep = '{default: 32'd0};
+`else
         dut.u_core.cyc_busy  = dep[0]; dut.u_core.cyc_stall = dep[1];
         dut.u_core.rows_a    = dep[2]; dut.u_core.rows_c    = dep[3]; dut.u_core.rows_w = dep[4];
+`endif
         pm = dep;
         fork
             run_traffic(10, 24);
@@ -847,7 +898,12 @@ module tb_sa_top;
                            wait (a_valid && !a_ready);
                            repeat (4) @(posedge clk);
                            write_cfg(zero_cfg()); commit(0, 1);
+`ifdef GLS
+                           // cfg_pending is not a net in the netlist: read STATUS[1]
+                           begin logic [31:0] st; do apb_rd(A_STATUS, st); while (!st[1]); end
+`else
                            @(posedge PCLK iff dut.u_csr.cfg_pending);
+`endif
                        end
                     3: @(posedge PCLK iff (PSEL && PENABLE && !PREADY));
                     default: repeat (10) @(posedge clk);
@@ -937,6 +993,7 @@ module tb_sa_top;
             "t_reset_mid":       t_reset_mid();
             "t_clk_ratio":       t_clk_ratio();
             "t_test_mode":       t_test_mode();
+            "t_power":           t_power();
             default: begin errors++; $display("ERROR unknown test %s", test); end
         endcase
         wait_idle();

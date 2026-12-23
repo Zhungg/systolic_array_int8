@@ -115,3 +115,37 @@
   - So với S3: tải trên net fanout-1 khoảng 0.4 fF ở S3 (chỉ có cap của pin, wire-load bằng 0), lên khoảng 3.7 fF ở PLE. Mỗi tầng chậm thêm vài chục ps; một đường khoảng 17 tầng nên chậm thêm khoảng 870 ps.
   - Kết luận: 2.4 ns ở S3 chỉ đạt nhờ mô hình không tính dây. Có dây (rcworst) thì không chu kỳ nào trong khoảng 2.0–2.4 ns đạt. Diện tích tăng 60% vì Genus upsize cell (logic từ 95103 lên 178880 µm²) để cố đóng timing.
 - **Chu kỳ nhỏ nhất đạt timing với PLE rcworst:** 3.4 ns (294 MHz). Ở 3.2 ns còn −47 ps. Từ 3.2 ns lên 3.4 ns, diện tích giảm từ 248547 xuống 209036 µm², vì khi đã đạt timing thì Genus thôi upsize.
+
+## S4d: công suất theo activity thật (TCF từ GLS)
+
+- **Script:** `synthesis/v2/power_tcf.tcl`, chạy trong `synthesis/v2_runs/s4a_p3p4`.
+- **Lệnh:**
+  ```bash
+  DB=outputs/sa_top_v2_dft.db TCF=tb/v2/work_gls/s4a_p3p4_t3.4/t_power_s1.tcf TCF_INST=dut OUT=reports/power_s4d_tpower \
+    genus -no_gui -batch -files synthesis/v2/power_tcf.tcl -log logs/genus_power_tpower </dev/null > logs/power_tpower_console.log 2>&1
+  ```
+  Nội dung `power_tcf.tcl`:
+  ```tcl
+  read_db $::env(DB)
+  report_power > $::env(OUT)_vectorless.rpt
+  help read_tcf
+  read_tcf -tcf_instance $::env(TCF_INST) $::env(TCF)
+  report_power                         > $::env(OUT)_tcf.rpt
+  report_power -by_hierarchy -levels 3 > $::env(OUT)_tcf_hier.rpt
+  ```
+- **Cú pháp kiểm bằng `help read_tcf`:** `read_tcf [-scale] [-update] [-weight] [-verbose] [-nocase] [-hinst] [-tcf_instance] [-scale_to_sdc_frequency] <file>`. Genus gọi engine Joules (`RPT-16`).
+- **Lỗi lần đầu:** đặt `TCF_INST=tb_sa_top.dut` thì gặp `Error : STIM-1003 [StimError] No signals are monitored, this could be because of wrong dut_instance or wrong stimulus file.` Khi đó `report_power` vẫn chạy ở chế độ vectorless, nên số liệu ra giống hệt bản không có TCF. Nguyên nhân là `dumptcf -scope tb_sa_top.dut` ghi instance gốc trong TCF thành `instance("dut")`. Sửa bằng `TCF_INST=dut`. Log sau khi sửa có `STIM-0001 Found top instance /dut` và `-mode : lp_asserted`.
+- **Kết quả** (`reports/power_s4d_*`):
+
+  | Activity | Workload | Leakage | Internal | Switching | **Tổng** |
+  |---|---|---|---|---|---|
+  | Vectorless (mặc định) | — | 0.0056 mW | 5.909 mW | 6.933 mW | 12.85 mW |
+  | TCF `t_rand_gemm` | 614 row / 14.16 µs, `a_valid` 0.147 | 0.0056 mW | 1.854 mW | 1.782 mW | 3.64 mW |
+  | **TCF `t_power`** | 1024 row / 4.605 µs, `a_valid` 0.756 | 0.0056 mW | 7.160 mW | 7.397 mW | **14.56 mW** |
+
+  Công suất `t_power` theo khối: `u_array` 7.83 mW, 8 × `u_pp` tổng 5.44 mW (0.51–0.85 mW mỗi khối), `u_outbuf` 0.23 mW, `u_csr` 0.014 mW.
+- **Hiệu năng** (tính từ log TB và TCF; 1 MAC = 2 op):
+  - Peak: 64 MAC × 2 × 294.1 MHz = 37.65 GOPS.
+  - `t_power`: 1024 row × 64 MAC × 2 = 131072 op trong 4.6053 µs, tức **28.46 GOPS**. Mức sử dụng là 1024 row / 1354.5 cycle = 75.6%, đã tính cả lúc khởi động, cấu hình và xả pipeline.
+  - Hiệu suất năng lượng: 28.46 GOPS / 14.56 mW = **1.95 TOPS/W**.
+- **Giới hạn của các số này:** đây là netlist sau synth. Chưa có cây clock (clock 0.38 mW chỉ gồm ICG và chân CK), dây chỉ là ước lượng PLE, corner slow 0.9 V 125 °C. Sẽ đo lại bằng Voltus sau PnR.
