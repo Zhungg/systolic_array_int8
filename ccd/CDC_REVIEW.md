@@ -54,7 +54,7 @@ Chạy `spyglass/run_spyglass.sh` (SpyGlass V-2023.12-SP1, GuideWare `block/rtl_
 | `cdc/clock_reset_integrity` | 0 error. Warning `Reset_check07` (AND reset chéo, xem phần trên) |
 | `cdc/cdc_verify_struct` | **0 error**. Không có `Ac_unsync*`, không có `Ac_glitch*`. Warning `Ac_conv01/02` (= W1, W2), `Reset_sync04` |
 | `cdc/cdc_verify` (formal) | 4 error: 2 `Ac_cdc01a` (W4), 2 `Ac_conv02` gray check (= W2) |
-| `rdc/rdc_verify_struct` | `Ar_resetcross01/_matrix01` không chạy: thiếu feature `Advanced_RDC`. RDC dựa trên CCD (W3) |
+| `rdc/rdc_verify_struct` | 1709 `Ar_resetcross01`, tất cả đều là reset `rst_n` sang flop không reset (`NULL`) trong domain clk, đích là datapath PE/postproc/skew/outbuf (`Qualifier not found`). Đây đúng là W3. Không có crossing nào giữa hai reset khác nhau, không có RDC nào trong domain PCLK |
 
 **W4. `Ac_cdc01a` data hold, nhanh sang chậm: `busy_q` và `err[1]` tới bộ đồng bộ PCLK.**
 - **Lý do:** formal giả sử nguồn có thể đổi ở mỗi chu kỳ clk. Thực tế thì không:

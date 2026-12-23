@@ -377,7 +377,7 @@ Thực hiện ngày 2026-12-23. Log nằm ở `~/s0_tooltest` (ngoài repo).
 | G2 regression | VCS + URG | **65/65 PASS** (13 test × seed 1..5), 0 assertion fail |
 | G3 X-prop | Xcelium `-xprop F` | 13/13 PASS, 0 assertion fail |
 | G4 CDC | Conformal CCD `cdc_def_rs` | clk→pclk 165/165, pclk→clk 441/441 Pass. Waiver W1–W3 |
-| G4 CDC | SpyGlass (sau khi bật license) | `cdc_verify_struct` 0 error. `cdc_verify` 4 error đều có waiver (W2, W4). RDC chưa chạy được, thiếu `Advanced_RDC` |
+| G4 CDC | SpyGlass (sau khi bật license) | `cdc_verify_struct` 0 error. `cdc_verify` 4 error đều có waiver (W2, W4). `rdc_verify_struct`: 1709 `Ar_resetcross01`, tất cả đều là reset sang datapath không reset (= W3) |
 | G5 DFT | Genus 23.1, `synthesis/v2/syn_dft.tcl` | 0 vi phạm DFT, 100% scannable (8756 flop), 9 chain (8 × 1017–1018 clk, 1 × 617 PCLK), 172/172 ICG có SE nối `scan_en` |
 | G6 synth | Genus 23.1, 2.4 ns, effort high | clk WNS 0, pclk +4353 ps, TNS 0, 170121 µm², 7.70 mW. Latch duy nhất là 172 ICG, không multidriven. Unloaded: `PADDR[1:0]` (word), `ps_in` hàng 0 (hằng) |
 | G7 LEC | Conformal LEC 23.2, dofile `write_do_lec` | **PASS**: RTL → fv_map 78/78 module, fv_map → netlist scan 9050/9050 điểm (L-25) |
