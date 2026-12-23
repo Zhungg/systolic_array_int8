@@ -334,6 +334,41 @@ Thực hiện ngày 2026-12-23. Log nằm ở `~/s0_tooltest` (ngoài repo).
   - CDC cấu trúc dùng Conformal Constraint Designer (`Conformal_Cnstrnt_Dsgnr_L_LL`). SpyGlass chỉ dùng cho lint.
 - **Bằng chứng:** các log trong `tb/v2/work/logs`, `~/s3_xprop/logs` và `spyglass/work/sg_*.log`.
 
+## L-23. Genus: lệnh preserve flop đồng bộ không khớp flop nào, có từ S2 (đã sửa)
+
+- **Hiện tượng.** Trong log G5 lần 1 và cả log synth thử S2 (`trial_a0_p2p4`) đều có `SYNC_FLOPS_PRESERVED = 0`. L-14 chỉ kiểm `SYNC_HINSTS = 9`, nên không phát hiện ra.
+- **Nguyên nhân.** `get_db insts -if {.name == sync_ff*}`: trong Genus 23.1, `.name` của inst là đường dẫn đầy đủ (ví dụ `u_core/u_sync_enable/sync_ff1_reg[0]`), nên pattern không bao giờ khớp. Các flop đồng bộ ở S2 chỉ được giữ nhờ `ungroup_ok false` và `boundary_opto false` trên hinst, chưa bao giờ có `.preserve`.
+- **Cách sửa.** Dùng `.is_flop && (.base_name == sync_ff* || .base_name == rst_ff*)`, và báo `error` nếu danh sách rỗng.
+- **Bằng chứng.** Log G5 lần 2 và 3 có `SYNC_FLOPS_PRESERVED = 20`: 7 bộ `sa_sync2` (gồm 6 bộ 1 bit và 1 bộ 2 bit, tổng 16 flop) cộng 2 `sa_rst_sync` × 2 flop.
+
+## L-24. Genus DFT: cổng AND reset chéo làm 1848 flop bị loại khỏi scan (đã sửa)
+
+- **Hiện tượng.**
+  - G5 lần 1: `check_dft_rules` báo `internal or gated async signal in module 'sa_top', net 'rst_any_n', inst/pin 'g11/Y' [ASYNC-04]`, fanin là `rst_n` và `PRESETn`. Có 1848 flop fail, chỉ 78% flop vào được scan. Không tạo được chain PCLK, vì mọi flop của domain PCLK đều có reset.
+  - G5 lần 2: 85 vi phạm `async signal driven to a constant active value, possibly due to a polarity conflict [ASYNC-02]`.
+- **Nguyên nhân.**
+  1. `rst_any_n = rst_n & PRESETn` là reset sinh ra từ logic nội bộ (theo quyết định reset chéo ở S3). Genus không coi nó là điều khiển được nếu không biết giá trị của hai pin trong lúc test.
+  2. `-active` của `define_test_signal` là giá trị tín hiệu giữ trong test mode. Lần 2 đặt `low`, tức là giữ reset ở mức assert.
+- **Cách sửa** (phía tool, RTL không đổi): `define_test_signal -function async_set_reset -active high` cho `rst_n` và `PRESETn`. ATPG ở S4 phải giữ hai pin này ở 1 trong lúc shift và capture.
+- **Bằng chứng.** G5 lần 3, `check_dft_rules` trước synth, sau map và cuối: `Total number of DFT violations: 0`, 8756/8756 flop scannable (tclk 8139, tpclk 617), 9 chain.
+
+## L-25. LEC: dofile tự viết so theo tên không khớp với flop đã gộp (đã sửa bằng dofile của Genus)
+
+- **Hiện tượng.** Lần chạy đầu bằng `equivalence_checking/v2/run_lec_v2.sh` (dofile tự viết, map theo tên) báo `Compare Results: FAIL:NONEQ`.
+  - 7694 điểm Equivalent, 1356 DFF Non-equivalent.
+  - Bên golden có 154 DFF not-mapped, đều là `u_core/g_skew[*].g_delay.sr_v_reg` và `sr_b_reg`.
+- **Nguyên nhân.** Genus gộp các flop tương đương (`Equivalent sequential instances have been merged. [GLO-42]`, 40 lần). Các thanh ghi dịch `sr_v`/`sr_b` của những hàng skew khác nhau cùng được nạp từ `a_v_q`/`a_bank_q` với cùng enable, nên có cùng giá trị ở cùng tầng.
+  - Bên revised còn 1 flop, bên golden vẫn còn nhiều flop. Map theo tên thì thiếu cặp, nên tầng sau bị so với input tự do và báo non-equivalent.
+  - Đây không phải lỗi thiết kế, mà là lỗi của dofile.
+- **Cách sửa.**
+  - Trong `syn_dft.tcl`, `write_do_lec -golden_design rtl -revised_design outputs/sa_top_v2_dft.v` sinh ra `outputs/rtl_to_final.do`. Đây là dofile ghép 2 bước: RTL → `fv_map` (so theo hierarchy, dùng tên RTL) và `fv_map` → netlist (so flat). Dofile này dùng `set_mapping_method -sensitive`, datapath solver flowgraph và thông tin implementation trong `fv/sa_top`.
+  - `define_test_signal -lec_value`: `test_mode` = 0, `scan_en` = auto (0), `rst_n`/`PRESETn` = `no_value` để vẫn kiểm logic reset.
+  - Bỏ `scan_out_*` khỏi so sánh.
+- **Bằng chứng** (`equivalence_checking/v2/work/rtl_to_final.console`, 1013 s):
+  - `fv_map` → netlist: 9050/9050 Equivalent (294 PO, 8756 DFF), `Not-mapped DFF/DLAT is detected: no`.
+  - RTL → `fv_map`: `Hierarchical Comparison PASS`, `Total Equivalent modules = 78`.
+  - Kết luận của dofile: `LEC Comparison PASS`, `Flatten Comparison PASS`, `Hierarchical Comparison PASS`.
+
 ## S3: kết quả cổng freeze (RTL cuối)
 
 | Gate | Tool | Kết quả |
@@ -342,8 +377,10 @@ Thực hiện ngày 2026-12-23. Log nằm ở `~/s0_tooltest` (ngoài repo).
 | G2 regression | VCS + URG | **65/65 PASS** (13 test × seed 1..5), 0 assertion fail |
 | G3 X-prop | Xcelium `-xprop F` | 13/13 PASS, 0 assertion fail |
 | G4 CDC | Conformal CCD `cdc_def_rs` | clk→pclk 165/165, pclk→clk 441/441 Pass. Waiver W1–W3 |
-| G4 CDC | SpyGlass | không kiểm được, thiếu `cdc_adv_checker`/`rdc_adv_checker` (L-22) |
-| G5–G7 | Genus DFT, synth, LEC | **chưa chạy** (bước kế tiếp) |
+| G4 CDC | SpyGlass (sau khi bật license) | `cdc_verify_struct` 0 error. `cdc_verify` 4 error đều có waiver (W2, W4). RDC chưa chạy được, thiếu `Advanced_RDC` |
+| G5 DFT | Genus 23.1, `synthesis/v2/syn_dft.tcl` | 0 vi phạm DFT, 100% scannable (8756 flop), 9 chain (8 × 1017–1018 clk, 1 × 617 PCLK), 172/172 ICG có SE nối `scan_en` |
+| G6 synth | Genus 23.1, 2.4 ns, effort high | clk WNS 0, pclk +4353 ps, TNS 0, 170121 µm², 7.70 mW. Latch duy nhất là 172 ICG, không multidriven. Unloaded: `PADDR[1:0]` (word), `ps_in` hàng 0 (hằng) |
+| G7 LEC | Conformal LEC 23.2, dofile `write_do_lec` | **PASS**: RTL → fv_map 78/78 module, fv_map → netlist scan 9050/9050 điểm (L-25) |
 | G8 | review spec so với RTL | `docs/SPEC_v2.md` đã cập nhật: module, port `scan_en`, ICG, chain, MAC arch, CDC |
 
 Coverage (URG, 65 test, chỉ tính DUT):

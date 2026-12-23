@@ -43,9 +43,23 @@ Trước khi sửa: clk→pclk có 6 Fail, pclk→clk có 1602 Fail. Xem L-20 tr
 
 Waiver này có lý do.
 
-## SpyGlass
+## SpyGlass (đối chiếu, sau khi license có `Advanced_CDC`/`cdc_adv_checker`)
 
-Chạy `spyglass/run_spyglass.sh` (SpyGlass V-2023.12-SP1, GuideWare `block/rtl_handoff`):
-- `lint/lint_rtl`: 0 error, 0 warning.
-- `cdc_verify_struct`/`cdc_verify` còn `Reset_sync04` ("rst_n/PRESETn synchronized at least twice", trỏ vào `sync_ff1` của `sa_sync2`). Mỗi domain chỉ có 1 bộ đồng bộ reset (`u_rst_core`, `u_rst_apb`); `sa_sync2` đồng bộ dữ liệu, có reset async từ `rst_core_n`/`rst_apb_n` đã đồng bộ. CCD `set_reset_for_clk/pclk` Pass. Coi là báo nhầm (chưa xem được rule chi tiết vì các rule CDC chính không chạy).
-- **License `Advanced_CDC` / `cdc_adv_checker` / `rdc_adv_checker` không có.** Các rule CDC chính bị bỏ qua (`Ac_sync01/02`, `Ac_unsync01/02`, `Ac_conv01..04`, `Ac_glitch03`, `Ac_cdc01a`, `Ar_resetcross01`) và báo `Ac_license01`. Vì vậy SpyGlass chỉ dùng cho lint và reset integrity. CDC cấu trúc dùng Conformal CCD.
+Chạy `spyglass/run_spyglass.sh` (SpyGlass V-2023.12-SP1, GuideWare `block/rtl_handoff`, SGDC có `-edge` cho 2 clock):
+
+| Goal | Kết quả |
+|---|---|
+| `lint/lint_rtl` | 0 error, 0 warning |
+| `cdc/cdc_setup_check` | 0 error, 0 warning |
+| `cdc/clock_reset_integrity` | 0 error. Warning `Reset_check07` (AND reset chéo, xem phần trên) |
+| `cdc/cdc_verify_struct` | **0 error**. Không có `Ac_unsync*`, không có `Ac_glitch*`. Warning `Ac_conv01/02` (= W1, W2), `Reset_sync04` |
+| `cdc/cdc_verify` (formal) | 4 error: 2 `Ac_cdc01a` (W4), 2 `Ac_conv02` gray check (= W2) |
+| `rdc/rdc_verify_struct` | `Ar_resetcross01/_matrix01` không chạy: thiếu feature `Advanced_RDC`. RDC dựa trên CCD (W3) |
+
+**W4. `Ac_cdc01a` data hold, nhanh sang chậm: `busy_q` và `err[1]` tới bộ đồng bộ PCLK.**
+- **Lý do:** formal giả sử nguồn có thể đổi ở mỗi chu kỳ clk. Thực tế thì không:
+  - `busy` lên tối thiểu 21 chu kỳ clk (latency của một hàng), tức ít nhất 4.2 chu kỳ PCLK ở tỉ lệ PCLK/clk tối đa 5 của spec. Khi `busy` xuống chỉ 1 chu kỳ (giữa 2 hàng), PCLK có thể không thấy. Trường hợp này đọc ra busy = 1, tức báo thận trọng hơn thực tế, không làm sai trạng thái idle.
+  - `err[i]` là bit sticky, chỉ xóa qua handshake W1C. Lệnh W1C mất nhiều chu kỳ PCLK.
+- **Kiểm chứng:** `t_clk_ratio` quét tỉ lệ 0.3–5. `t_errors` kiểm STATUS và `irq` sau khi set và sau W1C.
+
+**`Reset_sync04`** ("rst_n/PRESETn synchronized at least twice", trỏ vào `sync_ff1` của `sa_sync2`): mỗi domain chỉ có 1 bộ đồng bộ reset (`u_rst_core`, `u_rst_apb`). `sa_sync2` đồng bộ dữ liệu và có reset bất đồng bộ là `rst_core_n`/`rst_apb_n` đã được đồng bộ. CCD `set_reset_for_clk/pclk` Pass. Coi là báo nhầm.

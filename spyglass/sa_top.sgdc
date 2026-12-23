@@ -6,8 +6,8 @@
 //=============================================================================
 current_design sa_top
 
-clock -name clk  -domain core -period 2.4
-clock -name PCLK -domain apb  -period 10.0
+clock -name clk  -domain core -period 2.4  -edge {0 1.2}
+clock -name PCLK -domain apb  -period 10.0 -edge {0 5.0}
 
 reset -name rst_n   -value 0 -async
 reset -name PRESETn -value 0 -async
