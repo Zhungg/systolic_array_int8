@@ -67,3 +67,7 @@ Thumbs.db
 .lec_*.do
 build/
 synthesis/v2_runs/
+tb/v2/work/
+tb/v2/lint/
+spyglass/work/
+ccd/work/

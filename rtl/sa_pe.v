@@ -17,25 +17,18 @@
 //     idle PE does not toggle (replaces the v1 "force a to 0" isolation).
 //   * en = global stall (0 = whole core frozen, also a clock gate).
 //   * Datapath flops have no reset; only valid / bank bits are reset.
-//   * MAC_ARCH selects the multiply-accumulate structure (spec section 5):
-//       0 : p_q = a*w registered, then ps_out = ps_in + p_q
-//       1 : multiply split in two partial products (w low nibble unsigned,
-//           w high nibble signed) registered, then a 3-input add
-//       2 : as 1, but the partial sum travels down the column in
-//           carry-save form (ps_out = sum, ps_c_out = carry); each PE is
-//           two 3:2 compressor rows, no carry-propagate adder. sa_array
-//           resolves sum + carry once below the last row.
-//     All three are bit-exact (mod 2^ACC_W, and ACC_W = 19 never wraps).
-//   Every architecture has exactly one register stage before the add, so
-//   the systolic timing is the same as v1 MAC_PIPE = 1.
+//   * MAC: p_q = a*w registered, then ps_out = ps_in + p_q (one register
+//     stage before the add: same systolic timing as v1 MAC_PIPE = 1).
+//     This is MAC_ARCH 0 of the S2 trials (decision D3); the two other
+//     variants (split multiplier, carry-save column) are kept in git at tag
+//     s2-mac-trials and were removed from the frozen RTL.
 //=============================================================================
 `timescale 1ns/1ps
 `default_nettype none
 
 module sa_pe #(
     parameter integer DW       = 8,     // activation / weight width (signed)
-    parameter integer ACC_W    = 19,    // partial-sum width (signed)
-    parameter integer MAC_ARCH = 0
+    parameter integer ACC_W    = 19     // partial-sum width (signed)
 ) (
     input  wire                     clk,
     input  wire                     rst_n,
@@ -47,11 +40,9 @@ module sa_pe #(
     output reg  signed [DW-1:0]     a_out,
     output reg                      a_v_out,
     output reg                      a_bank_out,
-    // partial-sum path (top -> bottom); ps_c_* only used by MAC_ARCH = 2
+    // partial-sum path (top -> bottom)
     input  wire        [ACC_W-1:0]  ps_in,
-    input  wire        [ACC_W-1:0]  ps_c_in,
     output reg         [ACC_W-1:0]  ps_out,
-    output wire        [ACC_W-1:0]  ps_c_out,
     output reg                      ps_v_out,    // ps_out holds a valid row
     // weight preload path (top -> bottom)
     input  wire        [DW-1:0]     w_in,
@@ -59,9 +50,6 @@ module sa_pe #(
     input  wire                     w_bank,      // bank being loaded (broadcast)
     output wire        [DW-1:0]     w_out
 );
-
-    localparam integer H  = DW / 2;        // low part of the weight (unsigned)
-    localparam integer PW = DW + H + 1;    // partial-product width (signed)
 
     //-------------------------------------------------------------------------
     // Double-buffered weights (no reset: never used before being loaded)
@@ -108,65 +96,13 @@ module sa_pe #(
     //-------------------------------------------------------------------------
     // MAC
     //-------------------------------------------------------------------------
-    generate
-        if (MAC_ARCH == 0) begin : g_arch0
-            reg signed [2*DW-1:0] p_q;
-            wire       [ACC_W-1:0] p_ext = {{(ACC_W-2*DW){p_q[2*DW-1]}}, p_q};
+    reg  signed [2*DW-1:0] p_q;
+    wire        [ACC_W-1:0] p_ext = {{(ACC_W-2*DW){p_q[2*DW-1]}}, p_q};
 
-            always @(posedge clk) begin
-                if (en && a_v_in) p_q    <= a_x2 * w_x2;
-                if (en && v1)     ps_out <= ps_in + p_ext;
-            end
-
-            assign ps_c_out = {ACC_W{1'b0}};   // carry output not used
-
-        end else begin : g_arch12
-            // a*w = a*w[H-1:0] (unsigned) + (a*w[DW-1:H] (signed)) << H
-            wire signed [H:0]      w_lo = $signed({1'b0, w_act[H-1:0]});
-            wire signed [DW-H-1:0] w_hi = w_act[DW-1:H];
-            reg  signed [PW-1:0]   p_lo_q;
-            reg  signed [PW-1:0]   p_hi_q;
-            wire signed [PW-1:0]   a_xp  = {{(PW-DW){a_in[DW-1]}}, a_in};
-            wire signed [PW-1:0]   wl_xp = {{(PW-H-1){1'b0}}, w_lo};
-            wire signed [PW-1:0]   wh_xp = {{(PW-DW+H){w_hi[DW-H-1]}}, w_hi};
-
-            always @(posedge clk) begin
-                if (en && a_v_in) begin
-                    p_lo_q <= a_xp * wl_xp;
-                    p_hi_q <= a_xp * wh_xp;
-                end
-            end
-
-            wire [ACC_W-1:0] x = {{(ACC_W-PW){p_lo_q[PW-1]}}, p_lo_q};
-            wire [ACC_W-1:0] y = {{(ACC_W-PW-H){p_hi_q[PW-1]}}, p_hi_q, {H{1'b0}}};
-
-            if (MAC_ARCH == 1) begin : g_arch1
-                always @(posedge clk) begin
-                    if (en && v1) ps_out <= ps_in + x + y;
-                end
-                assign ps_c_out = {ACC_W{1'b0}};   // carry output not used
-
-            end else begin : g_arch2
-                // two rows of 3:2 compressors: (ps, ps_c, x) -> (s1, c1); (s1, c1, y) -> (s2, c2)
-                // (carry weight 2: shift left by one, the MSB carry is dropped = mod 2^ACC_W)
-                wire [ACC_W-1:0] s1 = ps_in ^ ps_c_in ^ x;
-                wire [ACC_W-1:0] m1 = (ps_in & ps_c_in) | (ps_in & x) | (ps_c_in & x);
-                wire [ACC_W-1:0] c1 = {m1[ACC_W-2:0], 1'b0};
-                wire [ACC_W-1:0] s2 = s1 ^ c1 ^ y;
-                wire [ACC_W-1:0] m2 = (s1 & c1) | (s1 & y) | (c1 & y);
-                wire [ACC_W-1:0] c2 = {m2[ACC_W-2:0], 1'b0};
-
-                reg [ACC_W-1:0] psc_q;
-                always @(posedge clk) begin
-                    if (en && v1) begin
-                        ps_out <= s2;
-                        psc_q  <= c2;
-                    end
-                end
-                assign ps_c_out = psc_q;
-            end
-        end
-    endgenerate
+    always @(posedge clk) begin
+        if (en && a_v_in) p_q    <= a_x2 * w_x2;
+        if (en && v1)     ps_out <= ps_in + p_ext;
+    end
 
 endmodule
 

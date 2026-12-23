@@ -1,6 +1,6 @@
 # sa_top v2: systolic array INT8 8×8 (spec chờ duyệt)
 
-Trạng thái: **đã duyệt ngày 2026-12-23**. Q1–Q6 đều chọn theo đề xuất. Các nhãn **[Duyệt Qx]** được giữ lại để truy vết.
+Trạng thái: **đã duyệt ngày 2026-12-23**. Q1–Q6 đều chọn theo đề xuất. Các nhãn **[Duyệt Qx]** được giữ lại để truy vết. Cập nhật ở S3 (review G8) để khớp với RTL freeze.
 
 Cơ sở so sánh: tag `v1-final`. v1 đạt 278 MHz ở MMMC multi, có PVS DRC 0 và LVS MATCH (xem `docs/PNR_LOG_vi.md`).
 
@@ -33,7 +33,7 @@ BYPASS : y = sat32(s)   (nếu ReLU bật thì y = max(y, 0))
 | Bảo vệ bank | chỉ có protocol | **chặn bằng phần cứng**: không cho nạp vào bank đang dùng **[Duyệt Q3]** |
 | Reset | async, reset mọi flop (4774 flop) | async assert / sync deassert theo từng domain. Chỉ reset control, datapath không reset |
 | Clock gating | không có | ICG khi stall, ICG cho thanh ghi weight theo bank, ICG theo valid trong từng PE |
-| MAC | `MAC_PIPE=1` | tham số `MAC_ARCH` 0/1/2 để synth thử (D3, xem mục 5) |
+| MAC | `MAC_PIPE=1` | `prod_q = a × w` rồi `ps + prod_q` (D3 = arch 0, xem mục 5). Tham số `MAC_ARCH` chỉ có trong bản synth thử (tag `s2-mac-trials`) |
 | Bộ đếm hiệu năng | không có | busy, stall, số hàng vào/ra, số hàng W |
 
 ## 3. Sơ đồ khối và clock domain
@@ -50,16 +50,15 @@ BYPASS : y = sat32(s)   (nếu ReLU bật thì y = max(y, 0))
                                             |  CTRL.enable ─>[2FF]─────────┘
 ```
 
-Các module dự kiến:
-- `sa_top`: chỉ nối dây giữa các khối.
-- `sa_core`: toàn bộ domain clk.
+Các module (RTL freeze):
+- `sa_top`: chỉ nối dây, gồm cổng AND reset chéo và 2 `sa_rst_sync`.
+- `sa_core`: toàn bộ domain clk, gồm cả các bộ đếm perf và phía clk của handshake (không tách `sa_perf` riêng).
 - `sa_array` và `sa_pe`.
 - `sa_postproc`.
 - `sa_outbuf`.
 - `sa_bank_ctl`: đếm số hàng đang chạy theo từng bank và theo dõi trạng thái nạp weight.
-- `sa_perf`.
-- `sa_csr_apb`: domain PCLK.
-- Các khối CDC và reset: `sa_cdc_bus` (handshake cho bus), `sa_sync2` (2FF), `sa_rst_sync`.
+- `sa_csr_apb`: domain PCLK, gồm phía PCLK của handshake và `perf_q`.
+- CDC và reset: `sa_sync2` (2FF) và `sa_rst_sync`. Handshake cho bus nằm ngay trong `sa_core`/`sa_csr_apb`, không có module `sa_cdc_bus` riêng.
 
 ## 4. Datapath
 
@@ -95,10 +94,10 @@ Latency không ảnh hưởng throughput.
 | `MAC_ARCH` | Mô tả | Đường găng dự kiến | Chi phí |
 |---|---|---|---|
 | 0 | `prod_q = a × w`, sau đó `ps + prod_q` (giống v1 `MAC_PIPE=1`, nhưng cộng 19 bit) | tầng nhân 8×8 | thấp nhất |
-| 1 | Booth radix-4 cộng nén Wallace, thanh ghi giữ cặp (sum, carry) dạng carry-save. Tầng sau là 3:2 cộng với `ps_in`, rồi CPA 19 bit | cân bằng giữa 2 tầng | +16 flop/PE |
-| 2 | Partial sum đi dọc cột ở dạng carry-save (S, C), mỗi PE chỉ có bộ nén 4:2 và không có CPA. CPA 19 bit đặt một lần ở đáy mỗi cột | ngắn nhất trong PE | gấp đôi flop partial sum |
+| 1 | Nhân tách 2 tích riêng (nibble thấp của w không dấu, nibble cao có dấu), thanh ghi giữ 2 tích, tầng sau cộng 3 input | cân bằng giữa 2 tầng | thêm flop tích |
+| 2 | Như 1, nhưng partial sum đi dọc cột ở dạng carry-save (sum, carry), mỗi PE là 2 hàng nén 3:2, không có CPA. CPA 19 bit đặt một lần ở đáy mỗi cột | ngắn nhất trong PE | gấp đôi flop partial sum |
 
-Cả 3 kiến trúc cho kết quả bit-exact như nhau, được kiểm bằng cùng một TB và LEC RTL-vs-RTL. Sẽ chọn kiến trúc theo slack, area và power sau khi synth thử ở S2. Mục tiêu là vượt 278 MHz của v1.
+Cả 3 kiến trúc cho kết quả bit-exact như nhau trên cùng TB smoke. **Kết quả S2: chọn arch 0** (D3, `docs/PNR_LOG_vi.md`). RTL freeze chỉ giữ arch 0. Arch 1/2 nằm ở tag `s2-mac-trials`.
 
 ## 6. Giao tiếp (domain clk)
 
@@ -113,13 +112,13 @@ Cả 3 kiến trúc cho kết quả bit-exact như nhau, được kiểm bằng 
 | `w_bank` | in | 1 | bank đang nạp |
 | `c_valid`, `c_ready` | out / in | 1 | handshake cho hàng C |
 | `c_data` | out | 256 | xem Q2 |
-| `test_mode`, `scan_en` | in | 1 | DFT. Scan in/out do Genus thêm |
+| `test_mode` | in | 1 | DFT: bỏ qua bộ đồng bộ reset. `scan_en`, scan in/out do Genus thêm ở S4 (G5) |
 
 **Quy tắc handshake.** Một beat được truyền khi `valid && ready`. Khi `valid = 1` thì bên gửi giữ nguyên dữ liệu cho đến lúc được nhận (SVA kiểm điều này).
 
 **Stall.**
 - `en_q` là một flop. Toàn bộ domain dữ liệu (in reg, skew, mảng, deskew, postproc) chỉ chạy khi `en_q = 1`. Genus sẽ tạo clock gating theo enable này (một tầng ICG gần root). `a_ready` và `w_ready` cũng bằng `en_q`.
-- Đầu ra có bộ đệm `sa_outbuf` 2 entry. `en_q` được tính lại mỗi chu kỳ là "sau chu kỳ này bộ đệm còn ≤ 1 entry".
+- Đầu ra có bộ đệm `sa_outbuf` 2 entry. `en_q` được tính lại mỗi chu kỳ là "sau chu kỳ này bộ đệm còn ≤ 1 entry". Hệ quả: không bao giờ có push khi skid đầy, và RTL dựa vào bất biến này (SVA OB_SK).
 - Vì `en_q` chậm 1 chu kỳ, sau khi `c_ready` hạ xuống có thể còn đúng 1 hàng đi ra, và entry thứ 2 hứng hàng đó. Không mất dữ liệu.
 - Khi `c_ready` luôn bằng 1 thì đạt throughput 1 hàng/chu kỳ.
 - `c_ready` chỉ đi vào logic tính `en_q` và bộ đệm, không đi thẳng tới ICG.
@@ -164,14 +163,14 @@ APB3, slave 32 bit, `PADDR[11:0]`, có `PREADY` và `PSLVERR`.
 | bus cấu hình (khoảng 440 bit) | PCLK sang clk | bus đứng yên trong lúc truyền. Toggle req qua 2FF. Core chỉ chốt khi **idle** (không còn hàng trong mảng), sau đó toggle ack về qua 2FF |
 | `CTRL.enable` | PCLK sang clk | level, 2FF |
 | perf snapshot | clk sang PCLK | req/ack. Core chụp các bộ đếm vào `perf_snap` và toggle ack trên cùng một cạnh clk. Ở chu kỳ handshake hoàn tất (ack đã qua 2FF), PCLK chép `perf_snap` vào thanh ghi `perf_q` của domain PCLK. `PRDATA` chỉ đọc `perf_q`, nên không có logic tổ hợp trên đường crossing |
-| `busy`, các bit lỗi | clk sang PCLK | level / sticky qua 2FF. Xóa W1C bằng một toggle quay ngược lại |
+| `busy`, các bit lỗi | clk sang PCLK | level / sticky qua 2FF, nguồn đều là flop (`busy` được register trong clk trước khi qua, L-20). Xóa W1C qua handshake lệnh: core chốt `cmd_op` vào `cmd_q` khi có request đã đồng bộ, thực hiện ở chu kỳ sau (`cmd_go`) rồi toggle ack. Ngay sau W1C, bit lỗi có thể còn hiện thêm 1 lần đọc (2 bộ đồng bộ độc lập) |
 | reset | – | mỗi domain có một `sa_rst_sync` riêng (async assert, sync deassert, 2 tầng). Bỏ qua bằng `test_mode`. **Reset chéo:** cả hai bộ đồng bộ đều nhận `rst_n & PRESETn`, nên reset bất kỳ phía nào cũng reset cả hai domain. Nhờ vậy không có RDC trên các toggle handshake, và không còn yêu cầu hệ thống phải assert hai reset cùng lúc |
 
 **SDC.**
 - clk và PCLK không được set false path. Mọi đường crossing bị chặn bằng `set_max_delay -datapath_only` bằng **1 chu kỳ của domain đích** (clk tới PCLK: chu kỳ PCLK; PCLK tới clk: chu kỳ clk). Bản Genus không dùng `-datapath_only` (L-15). Lần đầu đặt bằng chu kỳ nhỏ hơn trong hai clock là quá chặt (L-17).
 - Flop đồng bộ có `dont_touch` và nên đặt gần nhau.
 
-**Kiểm CDC cấu trúc.** Dùng Spyglass CDC hoặc Conformal CDC. Hai tool này chưa có trong PATH, đến lúc cần tôi sẽ báo bạn.
+**Kiểm CDC cấu trúc.** Dùng Conformal Constraint Designer (`ccd/run_ccd.sh`). SpyGlass không có license `Advanced_CDC`, chỉ dùng cho lint. Mọi crossing đều Pass, waiver có lý do trong `ccd/CDC_REVIEW.md`.
 
 ## 8. Reset, clock gating, DFT
 
@@ -179,11 +178,11 @@ APB3, slave 32 bit, `PADDR[11:0]`, có `PREADY` và `PSLVERR`.
 - **Flop không reset:** activation, weight, partial sum, prod, dữ liệu postproc và dữ liệu outbuf.
   - TB phải chứng minh output không có X khi `c_valid = 1` sau reset.
   - GLS cũng phải không có X.
-- **ICG** dùng cell gsclib045 `TLATNTSCA*`, có chân SE.
+- **ICG** do Genus chèn từ các enable trong RTL (RTL không instance ICG), dùng cell gsclib045 `TLATNTSCA*`, có chân SE/TE.
   - Có 3 loại: stall (`en_q`), weight bank (`w_load` của từng bank) và valid trong PE.
-  - Khi `scan_en = 1` thì ICG mở clock.
+  - Chân TE nối `shift_enable`, nên khi `scan_en = 1` thì ICG mở clock.
 - **DFT:**
-  - Có 2 domain scan clock là clk và PCLK, với lockup latch giữa hai domain.
+  - Có 2 domain scan clock là clk và PCLK, chain riêng cho từng domain: 8 chain clk + 1 chain PCLK (chốt 2026-12-23), không có chain đi qua 2 domain.
   - `test_mode` cho phép reset đi thẳng từ pin vào, bỏ qua bộ đồng bộ.
   - Mục tiêu stuck-at ≥ 99% (v1 đạt 99.84%) và có số đo transition fault.
 

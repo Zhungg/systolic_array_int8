@@ -1,0 +1,37 @@
+//=============================================================================
+// sa_top.sgdc - SpyGlass constraints for sa_top v2 (lint / CDC / RDC, G1 + G4)
+//
+// Two asynchronous clocks (docs/SPEC_v2.md section 7). Periods = S2 targets.
+// test_mode = 0 is the functional mode (it only bypasses the reset syncs).
+//=============================================================================
+current_design sa_top
+
+clock -name clk  -domain core -period 2.4
+clock -name PCLK -domain apb  -period 10.0
+
+reset -name rst_n   -value 0 -async
+reset -name PRESETn -value 0 -async
+
+set_case_analysis -name test_mode -value 0
+
+// port domains
+input  -name a_valid  -clock clk
+input  -name a_data   -clock clk
+input  -name a_bank   -clock clk
+input  -name w_valid  -clock clk
+input  -name w_data   -clock clk
+input  -name w_bank   -clock clk
+input  -name c_ready  -clock clk
+input  -name PSEL     -clock PCLK
+input  -name PENABLE  -clock PCLK
+input  -name PWRITE   -clock PCLK
+input  -name PADDR    -clock PCLK
+input  -name PWDATA   -clock PCLK
+output -name a_ready  -clock clk
+output -name w_ready  -clock clk
+output -name c_valid  -clock clk
+output -name c_data   -clock clk
+output -name PRDATA   -clock PCLK
+output -name PREADY   -clock PCLK
+output -name PSLVERR  -clock PCLK
+output -name irq      -clock PCLK

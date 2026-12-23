@@ -16,10 +16,16 @@
 //   cfg_req_tgl_a         toggle           -> sa_sync2; cfg_shadow_a is
 //                         quasi-static (frozen by the CSR while pending)
 //                         and is copied into cfg_active only when idle
-//   cmd_req_tgl_a         toggle           -> sa_sync2; cmd_op_a quasi-static
+//   cmd_req_tgl_a         toggle           -> sa_sync2; cmd_op_a quasi-static,
+//                         captured into cmd_q (one register, enabled by the
+//                         synchronized request) and only used from there
+// Every crossing ends in a flop whose input is the other-domain flop or a
+// recirculation mux enabled by a synchronized signal: no logic on the
+// crossing, no divergence (Conformal CDC, PNR_LOG L-20). The rounding
+// constants are decoded from the ACTIVE configuration, not from the shadow.
 // Outputs to the PCLK domain: cfg_ack_tgl, cmd_ack_tgl (toggles), busy,
-//   err (levels), perf_snap (quasi-static: only changes on a snapshot
-//   command, read by PCLK after the ack).
+//   err (levels, all straight from flops), perf_snap (quasi-static: only
+//   changes on a snapshot command, read by PCLK after the ack).
 //=============================================================================
 `timescale 1ns/1ps
 `default_nettype none
@@ -29,7 +35,6 @@ module sa_core #(
     parameter integer DW       = 8,
     parameter integer ACC_W    = 19,
     parameter integer OUT_W    = 32,
-    parameter integer MAC_ARCH = 0,
     parameter integer CFG_W    = N*32 + N*21 + 8 + 2    // bias, scale, zp, mode
 ) (
     input  wire                 clk,
@@ -165,7 +170,7 @@ module sa_core #(
     wire [N-1:0]       ps_v_col;
     wire               exit_v, exit_bank;
 
-    sa_array #(.N(N), .DW(DW), .ACC_W(ACC_W), .MAC_ARCH(MAC_ARCH)) u_array (
+    sa_array #(.N(N), .DW(DW), .ACC_W(ACC_W)) u_array (
         .clk        (clk),
         .rst_n      (rst_n),
         .en         (en_q),
@@ -217,8 +222,8 @@ module sa_core #(
     // 6) Active configuration (copied from the CSR shadow when idle)
     //=========================================================================
     reg  [CFG_W-1:0] cfg;
-    reg  [5:0]       rows_inside;    // accepted rows not yet in sa_outbuf
-    wire             idle    = (rows_inside == 6'd0);
+    reg  [4:0]       rows_inside;    // accepted rows not yet in sa_outbuf (<= 20, SVA RI_MAX)
+    wire             idle    = (rows_inside == 5'd0);
     wire             cfg_new = (cfg_req_s != cfg_ack_tgl);
     wire             cfg_apply = cfg_new && idle;
 
@@ -236,7 +241,6 @@ module sa_core #(
     wire [N*32-1:0] cfg_bias  = cfg[0 +: N*32];
     wire [N*21-1:0] cfg_scale = cfg[N*32 +: N*21];
     wire [7:0]      cfg_zp    = cfg[N*53 +: 8];
-    wire [N*21-1:0] shd_scale = cfg_shadow_a[N*32 +: N*21];   // shadow (being applied)
     wire            cfg_relu  = cfg[N*53 + 8];
     wire            cfg_byp   = cfg[N*53 + 9];
 
@@ -246,14 +250,22 @@ module sa_core #(
     wire [N-1:0]       pp_v;
     wire [N*OUT_W-1:0] pp_y;
 
+    // rounding constants: decoded from the active S one cycle after a commit
+    // (the first row that uses them is >= 19 cycles away from sa_postproc P3)
+    reg cfg_apply_q;
+    always @(posedge clk or negedge rst_n) begin
+        if (!rst_n) cfg_apply_q <= 1'b0;
+        else        cfg_apply_q <= cfg_apply;
+    end
+
     generate
         for (c = 0; c < N; c = c + 1) begin : g_pp
             // rounding constant decoded once per commit (static afterwards)
-            wire [4:0]  s_new = shd_scale[c*21 + 16 +: 5];
+            wire [4:0]  s_act = cfg_scale[c*21 + 16 +: 5];
             reg  [30:0] rnd_c;
             always @(posedge clk or negedge rst_n) begin
-                if (!rst_n)         rnd_c <= 31'd0;
-                else if (cfg_apply) rnd_c <= (s_new == 5'd0) ? 31'd0 : (31'd1 << (s_new - 5'd1));
+                if (!rst_n)           rnd_c <= 31'd0;
+                else if (cfg_apply_q) rnd_c <= (s_act == 5'd0) ? 31'd0 : (31'd1 << (s_act - 5'd1));
             end
 
             sa_postproc #(.ACC_W(ACC_W), .OUT_W(OUT_W)) u_pp (
@@ -279,7 +291,7 @@ module sa_core #(
     // 8) Output buffer
     //=========================================================================
     wire ob_push = en_q && pp_v[0];     // all lanes carry the same valid
-    wire ob_pop, ob_overflow;
+    wire ob_pop;
 
     sa_outbuf #(.W(N*OUT_W)) u_outbuf (
         .clk      (clk),
@@ -290,22 +302,36 @@ module sa_core #(
         .c_data   (c_data),
         .c_ready  (c_ready),
         .cnt_next (ob_cnt_next),
-        .pop      (ob_pop),
-        .overflow (ob_overflow)
+        .pop      (ob_pop)
     );
 
     always @(posedge clk or negedge rst_n) begin
-        if (!rst_n) rows_inside <= 6'd0;
-        else        rows_inside <= rows_inside + {5'd0, a_fire} - {5'd0, ob_push};
+        if (!rst_n) rows_inside <= 5'd0;
+        else        rows_inside <= rows_inside + {4'd0, a_fire} - {4'd0, ob_push};
     end
 
     //=========================================================================
     // 9) Bank interlock
     //=========================================================================
+    // command: cmd_op_a is captured once (cmd_q) when the synchronized request
+    // arrives, executed in the next cycle (cmd_go), acknowledged on that edge
+    reg        cmd_go;
+    reg  [3:0] cmd_q;
     wire [1:0] err_clr;
     wire       cmd_new = (cmd_req_s != cmd_ack_tgl);
+    wire       cmd_cap = cmd_new && !cmd_go;
 
-    assign err_clr = cmd_new ? cmd_op_a[3:2] : 2'b00;
+    always @(posedge clk or negedge rst_n) begin
+        if (!rst_n) begin
+            cmd_go <= 1'b0;
+            cmd_q  <= 4'd0;
+        end else begin
+            cmd_go <= cmd_cap;
+            if (cmd_cap) cmd_q <= cmd_op_a;      // quasi-static bus, see header
+        end
+    end
+
+    assign err_clr = cmd_go ? cmd_q[3:2] : 2'b00;
 
     sa_bank_ctl #(.N(N)) u_bank (
         .clk       (clk),
@@ -327,10 +353,17 @@ module sa_core #(
     //=========================================================================
     reg [31:0] cyc_busy, cyc_stall, rows_a, rows_c, rows_w;
 
-    assign busy = !idle || c_valid;
+    // busy crosses to PCLK: registered here, so the synchronizer sees a flop
+    wire busy_c = !idle || c_valid;
+    reg  busy_q;
+    always @(posedge clk or negedge rst_n) begin
+        if (!rst_n) busy_q <= 1'b0;
+        else        busy_q <= busy_c;
+    end
+    assign busy = busy_q;
 
-    wire do_clear = cmd_new && cmd_op_a[0];
-    wire do_snap  = cmd_new && cmd_op_a[1];
+    wire do_clear = cmd_go && cmd_q[0];
+    wire do_snap  = cmd_go && cmd_q[1];
 
     always @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
@@ -346,8 +379,8 @@ module sa_core #(
             rows_c    <= 32'd0;
             rows_w    <= 32'd0;
         end else begin
-            if (busy)                      cyc_busy  <= cyc_busy  + 1'b1;
-            if (busy && enable_s && !en_q) cyc_stall <= cyc_stall + 1'b1;
+            if (busy_c)                      cyc_busy  <= cyc_busy  + 1'b1;
+            if (busy_c && enable_s && !en_q) cyc_stall <= cyc_stall + 1'b1;
             if (a_fire)                    rows_a    <= rows_a    + 1'b1;
             if (ob_pop)                    rows_c    <= rows_c    + 1'b1;
             if (w_fire)                    rows_w    <= rows_w    + 1'b1;
@@ -358,18 +391,11 @@ module sa_core #(
         if (!rst_n) begin
             perf_snap   <= {5*32{1'b0}};
             cmd_ack_tgl <= 1'b0;
-        end else if (cmd_new) begin
+        end else if (cmd_go) begin
             if (do_snap) perf_snap <= {rows_w, rows_c, rows_a, cyc_stall, cyc_busy};
-            cmd_ack_tgl <= cmd_req_s;
+            cmd_ack_tgl <= ~cmd_ack_tgl;
         end
     end
-
-`ifndef SYNTHESIS
-    // the stall rule guarantees this never happens
-    always @(posedge clk) begin
-        if (rst_n && ob_overflow) $display("ERROR %0t sa_core: output buffer overflow", $time);
-    end
-`endif
 
 endmodule
 

@@ -13,8 +13,6 @@
 // * The partial sum entering the top row is 0. The bias is added below the
 //   array (sa_postproc), so ps is only ACC_W = 19 bits wide (spec Q1).
 // * Inputs must already be skewed (row r delayed by r cycles) - sa_core.
-// * MAC_ARCH = 2: the column carries (sum, carry); the carry-propagate add
-//   is done once here, after the bottom-row registers.
 // * exit_v / exit_bank: the row leaving PE(N-1,N-1) - after this, no PE
 //   needs that row's weight bank any more (sa_bank_ctl uses it).
 //
@@ -26,8 +24,7 @@
 module sa_array #(
     parameter integer N        = 8,
     parameter integer DW       = 8,
-    parameter integer ACC_W    = 19,
-    parameter integer MAC_ARCH = 0
+    parameter integer ACC_W    = 19
 ) (
     input  wire                 clk,
     input  wire                 rst_n,
@@ -48,7 +45,6 @@ module sa_array #(
     wire             v_out    [0:N*N-1];
     wire             bank_out [0:N*N-1];
     wire [ACC_W-1:0] ps_out   [0:N*N-1];
-    wire [ACC_W-1:0] psc_out  [0:N*N-1];
     wire             psv_out  [0:N*N-1];
     wire [DW-1:0]    w_out    [0:N*N-1];
 
@@ -61,7 +57,6 @@ module sa_array #(
                 wire             v_i;
                 wire             bank_i;
                 wire [ACC_W-1:0] ps_i;
-                wire [ACC_W-1:0] psc_i;
                 wire [DW-1:0]    w_i;
 
                 if (c == 0) begin : g_left_edge
@@ -76,15 +71,13 @@ module sa_array #(
 
                 if (r == 0) begin : g_top_edge
                     assign ps_i  = {ACC_W{1'b0}};
-                    assign psc_i = {ACC_W{1'b0}};
                     assign w_i   = w_col[c*DW +: DW];
                 end else begin : g_top_pe
                     assign ps_i  = ps_out[(r-1)*N + c];
-                    assign psc_i = psc_out[(r-1)*N + c];
                     assign w_i   = w_out[(r-1)*N + c];
                 end
 
-                sa_pe #(.DW(DW), .ACC_W(ACC_W), .MAC_ARCH(MAC_ARCH)) u_pe (
+                sa_pe #(.DW(DW), .ACC_W(ACC_W)) u_pe (
                     .clk        (clk),
                     .rst_n      (rst_n),
                     .en         (en),
@@ -95,9 +88,7 @@ module sa_array #(
                     .a_v_out    (v_out[r*N + c]),
                     .a_bank_out (bank_out[r*N + c]),
                     .ps_in      (ps_i),
-                    .ps_c_in    (psc_i),
                     .ps_out     (ps_out[r*N + c]),
-                    .ps_c_out   (psc_out[r*N + c]),
                     .ps_v_out   (psv_out[r*N + c]),
                     .w_in       (w_i),
                     .w_load     (w_load),
@@ -109,11 +100,7 @@ module sa_array #(
 
         // bottom row -> outputs
         for (c = 0; c < N; c = c + 1) begin : g_out
-            if (MAC_ARCH == 2) begin : g_cpa
-                assign ps_col[c*ACC_W +: ACC_W] = ps_out[(N-1)*N + c] + psc_out[(N-1)*N + c];
-            end else begin : g_direct
-                assign ps_col[c*ACC_W +: ACC_W] = ps_out[(N-1)*N + c];
-            end
+            assign ps_col[c*ACC_W +: ACC_W] = ps_out[(N-1)*N + c];
             assign ps_v_col[c] = psv_out[(N-1)*N + c];
         end
     endgenerate

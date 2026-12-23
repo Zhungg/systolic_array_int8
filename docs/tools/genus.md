@@ -1,0 +1,30 @@
+# Genus Synthesis Solution
+
+- **Phiên bản:** `Version: 23.11-s100_1` (header của `genus.log`). Giao diện Stylus CUI.
+- **Thư viện:** `$LIB_SLOW` (gsclib045 slow), chỉ có SVT. `OAI32X1` đặt `dont_use`.
+
+## S2: synth thử 3 kiến trúc MAC (D3)
+
+- **Script:**
+  - `synthesis/v2/run_syn_trial.sh` (driver: sinh SDC, chạy Genus, parse report ra CSV).
+  - `synthesis/v2/syn_trial.tcl` (flow Genus).
+  - SDC sinh bằng `constraints/v2/gen_sdc_v2.sh` với `SDC_TOOL=genus` (không dùng `-datapath_only`, L-15).
+- **Lệnh:**
+  ```bash
+  CLK_PERIOD=2.4 ARCHS="0 1 2" bash synthesis/v2/run_syn_trial.sh
+  # bên trong, cho từng arch:
+  genus -no_gui -batch -files synthesis/v2/syn_trial.tcl -log logs/genus </dev/null > logs/console.log 2>&1
+  ```
+- **Các bước trong `syn_trial.tcl`:**
+  1. `read_libs`, rồi `read_hdl -sv`, rồi `elaborate sa_top -parameters {{MAC_ARCH a}}`, rồi `check_design -all`.
+  2. Giữ bộ đồng bộ: `.ungroup_ok false` và `.boundary_opto false` trên hinst `sa_sync2*` và `sa_rst_sync*`. Sau `syn_map`, đặt `.preserve true` cho flop `sync_ff*` và `rst_ff*`.
+  3. `read_sdc`. Dừng nếu có lệnh SDC lỗi. Sau đó `check_timing_intent -verbose`.
+  4. `lp_insert_clock_gating true`, `auto_ungroup none`. Đặt effort high cho `syn_generic`, `syn_map` và `syn_opt` (D11).
+  5. Report: `report_timing` (clk, pclk, đường vào PE), `report_area`, `report_gates`, `report_clock_gating`, `report_power`, `report_qor`. Sau đó `write_hdl`.
+- **Kết quả:** 3 kiến trúc đều có WNS clk = 0 ở 2.4 ns. Chọn arch 0 (D3). Bảng số liệu đầy đủ nằm trong `docs/PNR_LOG_vi.md` (bảng synth thử S2) và `synthesis/v2_runs/trial_summary.csv`.
+- **Lỗi đã gặp:** L-13 tới L-18 trong `docs/PNR_LOG_vi.md`:
+  - Đường găng postproc.
+  - `-datapath_only`.
+  - Max delay CDC quá chặt.
+  - Parse `qor.rpt` lấy nhầm bảng Clock Period.
+- **Sau S3:** RTL đã bỏ `MAC_ARCH`, nên `syn_trial.tcl` chỉ chạy được trên tag `s2-mac-trials`. Flow S4 (MMMC, DFT, LEC) sẽ dùng script mới.

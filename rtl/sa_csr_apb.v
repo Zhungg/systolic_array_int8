@@ -125,7 +125,7 @@ module sa_csr_apb #(
     reg cmd_started;     // the command of the current transfer was sent
 
     assign PREADY  = !needs_cmd || (cmd_started && !cmd_busy);
-    assign PSLVERR = access && PREADY && bad;
+    assign PSLVERR = access && bad;      // bad implies !needs_cmd, so PREADY = 1
 
     wire do_write = access && PREADY && PWRITE && !bad;
 
@@ -161,7 +161,6 @@ module sa_csr_apb #(
     //-------------------------------------------------------------------------
     // writes
     //-------------------------------------------------------------------------
-    integer k;
     always @(posedge PCLK or negedge PRESETn) begin
         if (!PRESETn) begin
             enable      <= 1'b0;
@@ -177,10 +176,8 @@ module sa_csr_apb #(
             if (a_zp)     zp     <= PWDATA[7:0];
             if (a_mode)   mode   <= PWDATA[1:0];
             if (a_commit && PWDATA[0]) cfg_req_tgl <= ~cfg_req_tgl;
-            for (k = 0; k < N; k = k + 1) begin
-                if (a_bias  && widx == 10'h008 + k[9:0]) bias[k*32 +: 32]  <= PWDATA;
-                if (a_scale && widx == 10'h010 + k[9:0]) scale[k*21 +: 21] <= PWDATA[20:0];
-            end
+            if (a_bias)   bias[lane*32 +: 32]  <= PWDATA;          // lane = widx[2:0]
+            if (a_scale)  scale[lane*21 +: 21] <= PWDATA[20:0];
         end
     end
 
@@ -189,16 +186,16 @@ module sa_csr_apb #(
     //-------------------------------------------------------------------------
     always @(*) begin
         PRDATA = 32'd0;
-        if (access && !PWRITE) begin
-            if (a_id)     PRDATA = ID_VALUE;
-            if (a_ctrl)   PRDATA = {31'd0, enable};
-            if (a_status) PRDATA = {22'd0, err_s, 6'd0, cfg_pending, busy_s};
-            if (a_irqen)  PRDATA = {30'd0, irq_en};
-            if (a_zp)     PRDATA = {24'd0, zp};
-            if (a_mode)   PRDATA = {30'd0, mode};
-            if (a_bias)   PRDATA = bias[lane*32 +: 32];
-            if (a_scale)  PRDATA = {11'd0, scale[lane*21 +: 21]};
-            if (a_perf)   PRDATA = perf_q[(widx - 10'h019)*32 +: 32];
+        if (access && !PWRITE) begin             // the decodes are mutually exclusive
+            if      (a_id)     PRDATA = ID_VALUE;
+            else if (a_ctrl)   PRDATA = {31'd0, enable};
+            else if (a_status) PRDATA = {22'd0, err_s, 6'd0, cfg_pending, busy_s};
+            else if (a_irqen)  PRDATA = {30'd0, irq_en};
+            else if (a_zp)     PRDATA = {24'd0, zp};
+            else if (a_mode)   PRDATA = {30'd0, mode};
+            else if (a_bias)   PRDATA = bias[lane*32 +: 32];
+            else if (a_scale)  PRDATA = {11'd0, scale[lane*21 +: 21]};
+            else if (a_perf)   PRDATA = perf_q[(widx - 10'h019)*32 +: 32];
         end
     end
 

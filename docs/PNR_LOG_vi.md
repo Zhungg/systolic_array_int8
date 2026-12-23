@@ -259,6 +259,104 @@ Thực hiện ngày 2026-12-23. Log nằm ở `~/s0_tooltest` (ngoài repo).
 - **Quyết định D3 = arch0.** Cả 3 arch đều đạt timing ở 2.4 ns. Arch1 và arch2 không có thêm slack nào đáng kể (đường PE chỉ hơn +3 ps), trong khi arch0 nhỏ hơn arch2 6.1% area và thấp hơn arch1 4.6% power. Arch2 còn thêm khoảng 1.6k flop carry-save, nên chain scan cũng dài hơn.
 - Nguồn số: `synthesis/v2_runs/keep_*/trial_summary.csv` và `reports/qor.rpt`, `power.rpt`, `clock_gating.rpt` của từng run.
 
+## S3: verification và cổng RTL freeze (G1–G8)
+
+- **TB:** SystemVerilog class nhẹ, không dùng UVM, gồm `tb/v2/`: `sa_tb_pkg.sv`, `sa_sva.sv`, `tb_sa_top.sv`, `run_regress.sh`, `run_lint.sh`. Có 13 test, mỗi test chạy 5 seed. Tỉ lệ PCLK/clk ngẫu nhiên trong khoảng 0.3–5 theo seed.
+- Lệnh và tool: xem `docs/tools/*.md`. Kế hoạch: xem `docs/VPLAN_v2.md`.
+
+## L-19. Coverage chỉ ra logic chết và counter thừa bit trong RTL (đã sửa)
+
+- **Hiện tượng.** Lần regression đầu (65/65 PASS) cho toggle 93.67% và cond 99.39%.
+  - Các điểm không phủ được:
+    - `sa_outbuf`: nhánh "skid đầy + push" (`sk_v && in_v`).
+    - `sa_bank_ctl`: term `ld_active && ld_bank == a_bank` của `a_bad`.
+    - `sa_csr_apb`: `access && !PREADY && bad`.
+  - Bit cao không bao giờ lật: `rows_inside[5]`, `inflight0[5]`, `inflight1[5:4]`.
+  - Net hằng trong `sa_postproc`: `m_lo/m_hi[41:8]`, `ph_x[7:0]`, `rnd[49:31]`, `hi`.
+- **Nguyên nhân.** Đây là các trạng thái mà kiến trúc loại trừ, chứ không phải TB thiếu:
+  - `en_q` dựa vào số entry còn trong outbuf, nên skid đầy thì `en_q = 0` và không có push.
+  - Load đang chạy đã xóa `loaded[ld_bank]` từ hàng đầu tiên.
+  - `bad` thì `needs_cmd = 0`, nên `PREADY = 1`.
+  - Tối đa có 20 hàng giữa lúc nhận và outbuf, và 16 hàng giữa lúc nhận và lúc giảm counter ở PE(7,7).
+- **Cách sửa (RTL):**
+  - `sa_outbuf`: bỏ nhánh chết. Bỏ port `overflow`, bất biến giờ kiểm bằng SVA `OB_SK`.
+  - `a_bad = a_fire && (!loaded[a_bank] || (w_fire && w_bank == a_bank))`, có SVA `BK_LD`.
+  - `PSLVERR = access && bad`.
+  - `rows_inside` 6→5 bit, `sa_bank_ctl CW` 6→5, có SVA `RI_MAX` (≤ 20) và `BK_MAX` (≤ 16). Cover `rows_inside == 20` và `inflight == 16` đều trúng.
+  - `sa_postproc`: hằng được viết thẳng trong biểu thức, không còn wire hằng.
+- **Cách sửa (TB),** cho những phần là lỗ thật của TB:
+  - `CTRL.enable` bật tắt giữa traffic (trước đó chưa test nào cho `enable = 0` khi core đang busy).
+  - `a_bank`/`w_bank` ngẫu nhiên khi valid = 0.
+  - Địa chỉ không chẵn 4.
+  - Counter perf được nạp sẵn gần 2³² để kiểm wrap.
+  - Mỗi cột đều đi qua đủ S = 0..31.
+  - Tile 24 hàng liên tiếp.
+- **Bằng chứng:** xem bảng coverage S3 bên dưới. Mọi assertion mới đều không fail trên 65 lần chạy.
+
+## L-20. CDC: logic tổ hợp và divergence trên đường crossing (Conformal CDC, đã sửa)
+
+- **Hiện tượng.** Lần chạy `cdc_def_rs` đầu tiên:
+  - `cdc_clk->pclk`: 6 Fail / 170, kiểu `u_core/rows_inside_reg[*]` và `u_outbuf/c_valid_reg` tới `u_csr/u_sync_busy/sync_ff1_reg`, lỗi `cdc_path_logic_type_check : LOGIC`.
+  - `cdc_pclk->clk`: 1602 Fail / 1999:
+    - `u_csr/scale_reg` tới `g_pp[*].rnd_c_reg` (1240, LOGIC + MULTIPLE).
+    - `u_csr/scale_reg` tới `cfg_reg` (40, MULTIPLE).
+    - `u_csr/cmd_op_reg` tới các counter perf, `perf_snap` và `err` (322).
+- **Nguyên nhân.**
+  1. `busy = !idle || c_valid` là logic tổ hợp (so sánh 5 bit rồi OR) đi thẳng vào flop đồng bộ đầu tiên. Glitch có thể bị bắt lại thành một xung busy giả ở STATUS.
+  2. `rnd_c` giải mã trực tiếp từ bus shadow (`cfg_shadow_a`) của domain PCLK. Như vậy có logic trên đường crossing, và trường S vừa vào `cfg` vừa vào bộ giải mã, gây divergence.
+  3. `cmd_op_a` được dùng tổ hợp ở hơn 200 flop. Đó là logic trên đường crossing, có fanout lớn.
+- **Cách sửa (`sa_core`):**
+  1. Register `busy` trong domain clk (`busy_q`) trước khi cho qua crossing. Counter perf vẫn dùng `busy_c` tổ hợp.
+  2. `rnd_c` giải mã từ S **active** (`cfg`, domain clk), với enable là `cfg_apply_q`, tức một chu kỳ sau commit. Hàng đầu tiên dùng tới nó còn cách ít nhất 19 chu kỳ.
+  3. `cmd_op_a` được chốt một lần vào `cmd_q` bằng mux có enable là request đã đồng bộ. Lệnh chạy ở chu kỳ sau (`cmd_go`), ack toggle trên cùng cạnh đó. `err_clr`, `do_clear` và `do_snap` chỉ đọc `cmd_q`.
+- **Bằng chứng.**
+  - Chạy lại CCD: `cdc_clk->pclk` **165/165 Pass**, `cdc_pclk->clk` **441/441 Pass**.
+  - Phần còn lại (convergence và RDC sang datapath không reset) đã review, có waiver W1–W3 (`ccd/CDC_REVIEW.md`).
+  - Regression 65/65 PASS sau khi sửa.
+
+## L-21. TB: biến khai báo có initializer trong `always` chỉ được gán một lần (đã sửa)
+
+- **Hiện tượng.** `t_smoke` timeout, `exp_q=1 sent=1 got=1`. Hàng đã ra nhưng hàng đợi expected không giảm.
+- **Nguyên nhân.** `exp_row_t e = exp_q.pop_front();` nằm trong block của `always`, nên mặc định là biến static. Initializer chỉ chạy một lần lúc time 0, chứ không chạy ở mỗi lần block thực thi. Vì vậy `pop_front()` không bao giờ được gọi lúc chạy. Lỗi tương tự ở `int k = $urandom_range(...)` trong C sink.
+- **Cách sửa.** Tách khai báo và gán. Kiểm lại mọi khai báo có initializer: phần còn lại đều nằm trong task/function `automatic`.
+- **Bằng chứng.** `t_smoke` PASS. Xcelium báo `*W,VARIST` cho đúng mẫu này, nên ghi chú để sau dùng warning đó để soát.
+
+## L-22. License: các feature Synopsys không có (giới hạn của môi trường, đã đổi cách làm)
+
+- **Hiện tượng.**
+  - `simv -cm_tgl mda` và `-cm_noconst`: `Failed to obtain license VCS-ELITE-RUNTIME/VCSMXRuntime_Net`.
+  - `vcs -xprop=tmerge`: `Failed to obtain license VCS-ELITE-COMPILE/VCSMXCompiler_Net/VT_VCS_XProp`.
+  - SpyGlass `cdc_verify_struct`, `cdc_verify`, `rdc_verify_struct`: `Ac_license01 ... not run due to unavailability of Advanced_CDC license feature`. Các rule bị bỏ là Ac_sync/unsync/conv/glitch/cdc01a, Ar_resetcross.
+  - `SNPSLMD_LICENSE_FILE` trong `~/.bashrc` (27001@<old_license_server>) đã down (L-12). Script dùng 27080@<license_server>.
+- **Cách làm thay.**
+  - Toggle coverage chạy không có `mda`/`noconst`. Net hằng được bỏ khỏi RTL (L-19).
+  - X-prop dùng Xcelium `-xprop F` (FOX). Log có `This snapshot is X-propagation enabled.` Mọi block RTL được báo `FOX Mode Enabled`, block bị tắt chỉ là của TB.
+  - CDC cấu trúc dùng Conformal Constraint Designer (`Conformal_Cnstrnt_Dsgnr_L_LL`). SpyGlass chỉ dùng cho lint.
+- **Bằng chứng:** các log trong `tb/v2/work/logs`, `~/s3_xprop/logs` và `spyglass/work/sg_*.log`.
+
+## S3: kết quả cổng freeze (RTL cuối)
+
+| Gate | Tool | Kết quả |
+|---|---|---|
+| G1 lint | xrun 23.09 / VCS `+lint=all` / SpyGlass `lint_rtl` | 0E 0W / 0 / 0 error 0 warning |
+| G2 regression | VCS + URG | **65/65 PASS** (13 test × seed 1..5), 0 assertion fail |
+| G3 X-prop | Xcelium `-xprop F` | 13/13 PASS, 0 assertion fail |
+| G4 CDC | Conformal CCD `cdc_def_rs` | clk→pclk 165/165, pclk→clk 441/441 Pass. Waiver W1–W3 |
+| G4 CDC | SpyGlass | không kiểm được, thiếu `cdc_adv_checker`/`rdc_adv_checker` (L-22) |
+| G5–G7 | Genus DFT, synth, LEC | **chưa chạy** (bước kế tiếp) |
+| G8 | review spec so với RTL | `docs/SPEC_v2.md` đã cập nhật: module, port `scan_en`, ICG, chain, MAC arch, CDC |
+
+Coverage (URG, 65 test, chỉ tính DUT):
+
+| Score | Line | Cond | Toggle | Branch | Assert | Group |
+|---|---|---|---|---|---|---|
+| 99.76 | 99.78 | 99.95 | 98.83 | 100.00 | 100.00 (30 assert, 15/15 cover) | 100.00 |
+
+Phần chưa phủ, tất cả đều do cấu trúc:
+- **Toggle:** `sa_array g_row[0].g_col[*].ps_i[18:0]` (partial sum vào hàng 0, buộc bằng 0).
+- **Cond:** `sa_csr_apb` dòng 118, `PSEL && PENABLE` ở tổ hợp `PSEL = 0, PENABLE = 1`. Đây là input sai giao thức APB.
+- **Line:** `sa_core` dòng 155 và 210. Đây là thân vòng `for` dịch dữ liệu trong skew/deskew. Ở instance có độ trễ 1 thì vòng lặp chạy 0 lần (`r = 1`, `D = 1`).
+
 ## Các phát hiện khác khi port
 
 - `gpdk045_v_6_0/soce/streamOut.map` của PDK chỉ map tới Metal9/Via8. Nếu dùng map này, ring và stripe M10/M11 sẽ mất khỏi GDS. Flow dùng `physical_design/config/streamOut_gpdk045*.map` (Metal10 = 152, Via9 = 151, Metal11 = 162, Via10 = 161, khớp `gpdk045.layermap` và `pvlDRC.rul`/`pvlLVS.rul`). Ring và stripe giữ ở M10/M11.

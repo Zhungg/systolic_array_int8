@@ -68,8 +68,6 @@ module sa_postproc #(
 
     // operands extended to the product width (explicit, lint-clean)
     wire signed [PW-1:0] s_xp = {{(PW-SW){s_q[SW-1]}}, s_q};
-    wire signed [PW-1:0] m_lo = {{(PW-8){1'b0}}, cfg_mult[7:0]};
-    wire signed [PW-1:0] m_hi = {{(PW-8){1'b0}}, cfg_mult[15:8]};
 
     // saturate the 33-bit sum to int32, optional ReLU
     wire        s_pos_ovf = !s_q[SW-1] &&  s_q[SW-2];   // > 2^31 - 1
@@ -80,8 +78,9 @@ module sa_postproc #(
 
     always @(posedge clk) begin
         if (en && v1) begin
-            pl_q   <= s_xp * m_lo;
-            ph_q   <= s_xp * m_hi;
+            // M bytes as 9-bit signed (>= 0) operands
+            pl_q   <= s_xp * $signed({1'b0, cfg_mult[7:0]});
+            ph_q   <= s_xp * $signed({1'b0, cfg_mult[15:8]});
             byp2_q <= byp_val;
         end
     end
@@ -93,12 +92,11 @@ module sa_postproc #(
     reg        [31:0]   byp3_q;
 
     wire signed [TW-1:0] pl_x = {{(TW-PW){pl_q[PW-1]}}, pl_q};
-    wire signed [TW-1:0] ph_x = {ph_q, 8'd0};      // PW + 8 = TW, no extension needed
-    wire signed [TW-1:0] rnd  = {{(TW-31){1'b0}}, cfg_rnd};
 
     always @(posedge clk) begin
         if (en && v2) begin
-            t_q    <= pl_x + ph_x + rnd;
+            // ph << 8 (PW + 8 = TW, no extension needed) and the rounding constant
+            t_q    <= pl_x + $signed({ph_q, 8'd0}) + $signed({{(TW-31){1'b0}}, cfg_rnd});
             byp3_q <= byp2_q;
         end
     end
@@ -119,7 +117,7 @@ module sa_postproc #(
     wire signed [KW:0]   rz      = {r[KW-1], r[KW-1:0]} + {{(KW-7){cfg_zp[7]}}, cfg_zp};
     wire signed [KW:0]   lo      = cfg_relu ? {{(KW-7){cfg_zp[7]}}, cfg_zp}
                                             : -{{(KW-7){1'b0}}, 8'd128};
-    wire signed [KW:0]   hi      = {{(KW-7){1'b0}}, 8'd127};
+    localparam signed [KW:0] hi  = 127;
     wire signed [KW:0]   yc      = !r_fits ? (r_neg ? lo : hi) :
                                    (rz < lo) ? lo : (rz > hi) ? hi : rz;
     wire        [7:0]    y8   = yc[7:0];

@@ -20,7 +20,8 @@
 
 module sa_bank_ctl #(
     parameter integer N  = 8,
-    parameter integer CW = 6          // inflight counter width (> log2 of array depth)
+    parameter integer CW = 5          // inflight counter width: at most 16 rows between
+                                      // acceptance and the exit of PE(N-1,N-1) (SVA BK_MAX)
 ) (
     input  wire         clk,
     input  wire         rst_n,
@@ -97,10 +98,10 @@ module sa_bank_ctl #(
         end
     end
 
-    // a row of A for bank b is wrong if b is not loaded or is being reloaded
-    wire a_bad = a_fire && (!loaded[a_bank] ||
-                            (ld_active && (ld_bank == a_bank)) ||
-                            (w_fire && (w_bank == a_bank)));
+    // a row of A for bank b is wrong if b is not loaded or is being reloaded.
+    // A load in progress has already cleared loaded[ld_bank] (first row), so
+    // "ld_active && ld_bank == a_bank" is covered by !loaded[a_bank] (SVA BK_LD).
+    wire a_bad = a_fire && (!loaded[a_bank] || (w_fire && (w_bank == a_bank)));
 
     always @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin

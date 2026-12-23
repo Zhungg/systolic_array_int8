@@ -24,8 +24,7 @@ module sa_top #(
     parameter integer N        = 8,
     parameter integer DW       = 8,
     parameter integer ACC_W    = 19,
-    parameter integer OUT_W    = 32,
-    parameter integer MAC_ARCH = 0
+    parameter integer OUT_W    = 32
 ) (
     // core clock domain
     input  wire                 clk,
@@ -99,7 +98,7 @@ module sa_top #(
     );
 
     sa_core #(.N(N), .DW(DW), .ACC_W(ACC_W), .OUT_W(OUT_W),
-              .MAC_ARCH(MAC_ARCH), .CFG_W(CFG_W)) u_core (
+              .CFG_W(CFG_W)) u_core (
         .clk           (clk),
         .rst_n         (rst_core_n),
         .a_valid       (a_valid),

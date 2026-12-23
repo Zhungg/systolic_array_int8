@@ -3,8 +3,10 @@
 Kế hoạch kiểm chứng cho S3. Tài liệu này ghi **cần kiểm cái gì** và **coi là xong khi nào**. Cách hiện thực nằm trong `tb/v2/`.
 
 - Nguồn yêu cầu: `docs/SPEC_v2.md`. Mỗi mục bên dưới trỏ về mục tương ứng trong spec.
-- Môi trường: VCS (SystemVerilog, `-cm line+cond+tgl+fsm+branch`), URG để gộp coverage, Xcelium cho GLS (S10).
-- Không có tool formal (Jasper không có trên máy). CDC cấu trúc sẽ kiểm bằng Spyglass CDC hoặc Conformal CDC ở bước sau. Khi cần chạy, tôi sẽ báo chủ máy trước.
+- Môi trường: VCS (SystemVerilog, `-cm line+cond+tgl+fsm+branch+assert`), URG để gộp coverage, Xcelium cho GLS (S10).
+- TB viết bằng SystemVerilog class nhẹ, **không dùng UVM** (chốt 2026-12-23, trọng tâm dự án là backend).
+- Không có tool formal (Jasper không có trên máy). CDC/RDC cấu trúc kiểm bằng Spyglass CDC (Conformal CDC dự phòng), **trước khi freeze RTL** (G4).
+- File: `tb/v2/sa_tb_pkg.sv` (cấu hình, golden), `tb/v2/sa_sva.sv` (SVA, bind vào `sa_top`), `tb/v2/tb_sa_top.sv` (TB + 13 test, chọn bằng `+TEST=`), `tb/v2/run_regress.sh` (compile, chạy, URG).
 
 ## 1. Cấu trúc testbench
 
@@ -37,7 +39,7 @@ Kế hoạch kiểm chứng cho S3. Tài liệu này ghi **cần kiểm cái gì
 | F11 | Perf counters (§7) | PERF_* khớp với perf_model sau snapshot. Clear đưa về 0. Đọc trong lúc có traffic vẫn trả giá trị của lần snapshot gần nhất | so với perf_model | t_perf |
 | F12 | CDC handshake (§7) | Bus cấu hình, `cmd_op`, `perf_snap` đứng yên trong suốt cửa sổ handshake. Đúng với mọi tỉ lệ clock | SVA X1–X3, clock ngẫu nhiên | mọi test, t_clk_ratio |
 | F13 | Reset + reset chéo (§7, §8) | Reset giữa traffic qua `rst_n` riêng, `PRESETn` riêng, hoặc cả hai: **cả 2 domain** về giá trị reset, không treo handshake, chạy lại được ngay | SVA R1–R2, kiểm lại sau reset | t_reset_mid |
-| F14 | Không có X (§8) | Datapath không reset nhưng `c_data` không có X khi `c_valid = 1`. Các tín hiệu control, ready và irq không có X sau reset | SVA Z1–Z2 | mọi test |
+| F14 | Không có X (§8) | Datapath không reset nhưng `c_data` không có X khi `c_valid = 1`. Ngoại lệ duy nhất: hàng dùng bank chưa nạp (đã bị bắt bằng `err_not_loaded`), vì weight không reset. Các tín hiệu control, ready và irq không có X sau reset | SVA Z1–Z2 | mọi test |
 | F15 | `test_mode` (§8) | `test_mode = 1` thì reset đi thẳng từ pin vào, bỏ qua bộ đồng bộ | test trực tiếp | t_test_mode |
 
 ## 3. Assertion (SVA)
@@ -49,18 +51,20 @@ Kế hoạch kiểm chứng cho S3. Tài liệu này ghi **cần kiểm cái gì
 | W2 | `w_ready` không lên 1 khi bank `w_bank` đang có hàng inflight |
 | C1 | `c_valid && !c_ready` thì chu kỳ sau `c_valid` vẫn là 1 và `c_data` giữ nguyên |
 | C2 | Số hàng ra không vượt quá số hàng vào (không có hàng ma) |
-| L1 | Không có stall thì `c_valid` của hàng đầu xuất hiện sau đúng 21 chu kỳ kể từ lúc hàng A được nhận |
+| OB_SK | Bộ đệm ra không bao giờ tràn: không có push khi skid đầy |
+| RI_MAX, BK_MAX, BK_LD | Bất biến mà RTL dựa vào: `rows_inside ≤ 20`, `inflight ≤ 16`, đang nạp bank thì bank đó "chưa nạp" |
+| L1 | Không có stall thì `c_valid` của hàng đầu xuất hiện sau đúng 21 chu kỳ kể từ lúc hàng A được nhận (L1_min: không sớm hơn) |
 | E1 | Bit lỗi chỉ lên khi đúng điều kiện, giữ tới khi W1C |
 | P1 | Giao thức APB: PSEL rồi mới tới PENABLE, PADDR/PWRITE/PWDATA giữ nguyên trong pha access |
 | P2 | `PREADY = 0` thì các tín hiệu master giữ nguyên |
 | P3 | PSLVERR chỉ có ý nghĩa khi `PREADY = 1` |
 | G1 | Thanh ghi cấu hình active chỉ đổi khi `rows_inside == 0` |
-| X1 | `cfg_pending` thì `cfg_shadow` không đổi |
-| X2 | `cmd_busy` thì `cmd_op` không đổi |
+| X1 | `cfg_pending` thì `cfg_shadow` không đổi. Phía clk: `cfg_new` thì bus vào core không đổi |
+| X2 | `cmd_busy` thì `cmd_op` không đổi (từ chu kỳ thứ 2, vì `cmd_op` được ghi cùng cạnh với toggle). Phía clk: `cmd_new` thì `cmd_op` không đổi |
 | X3 | Từ lúc toggle `cmd_ack_tgl` tới lúc `snap_done` (PCLK), `perf_snap` không đổi |
 | R1 | Sau khi bất kỳ reset nào assert, cả `rst_core_n` lẫn `rst_apb_n` về 0 mà không cần clock |
 | R2 | Trong reset, các toggle req/ack của cả 2 phía đều bằng 0 |
-| Z1 | `c_valid` thì `!$isunknown(c_data)` |
+| Z1 | `c_valid` thì `!$isunknown(c_data)` (tắt khi `err_not_loaded` đang set, xem F14) |
 | Z2 | Sau reset, `!$isunknown({a_ready, w_ready, c_valid, PREADY, PSLVERR, irq})` |
 
 ## 4. Functional coverage
@@ -104,8 +108,25 @@ Kế hoạch kiểm chứng cho S3. Tài liệu này ghi **cần kiểm cái gì
 - Functional coverage 100%. Bin nào bỏ thì phải có lý do.
 - Kết quả và số coverage ghi trong `docs/PNR_LOG_vi.md`. Lỗi tìm được khi kiểm ghi theo mẫu "hiện tượng / nguyên nhân / cách sửa / bằng chứng".
 
-## 7. Ngoài phạm vi S3
+## 7. Cổng RTL freeze (trước PnR)
+
+RTL chỉ được tag `rtl-freeze` khi qua đủ G1–G8. Sau tag, từ S4 trở đi không sửa RTL nữa. Nếu buộc phải sửa thì chạy lại toàn bộ G1–G8.
+
+| # | Điều kiện | Tool | Ghi chú |
+|---|---|---|---|
+| G1 | Lint 0 error, 0 warning (warning còn lại phải có lý do) | xrun, VCS `+lint=all` | Đã bỏ `MAC_ARCH` 1/2 và cổng `ps_c_*` (bản thử giữ ở tag `s2-mac-trials`) |
+| G2 | Regression S3 đóng theo mục 6 | VCS + URG | |
+| G3 | X-prop: RTL không che X | VCS `-xprop` | |
+| G4 | CDC/RDC cấu trúc sạch, mọi waiver có lý do | Spyglass CDC (Conformal CDC dự phòng) | |
+| G5 | Sẵn sàng DFT: `check_dft_rules` 0 vi phạm. ICG do Genus chèn, chân TE nối `shift_enable`. Port scan do Genus thêm, RTL chỉ giữ `test_mode`. 9 chain (8 clk + 1 PCLK) | Genus | |
+| G6 | Synth sạch: không latch, không flop bị xóa ngoài ý muốn, `check_design` sạch, 2.4 ns met | Genus | |
+| G7 | LEC RTL so với netlist Genus: equivalent | Conformal LEC | |
+| G8 | Review spec so với RTL: từng thanh ghi, bit, giá trị reset, port | thủ công, có checklist | Sai lệch thì sửa spec hoặc RTL, ghi lý do |
+
+## 8. Ngoài phạm vi S3
 
 - **GLS** (netlist + SDF, slow/fast): S10, dùng lại t_smoke và t_reset_mid.
-- **CDC/RDC cấu trúc**: Spyglass hoặc Conformal CDC, sau S4.
-- **SEC/LEC** RTL so với netlist: S4 (Conformal).
+
+## 9. Kết quả S3 (2026-12-23)
+
+Xem `docs/PNR_LOG_vi.md`, mục "S3: kết quả cổng freeze". G1–G4 và G8 đạt. G5–G7 (Genus DFT, synth, LEC) còn lại trước khi tag `rtl-freeze`.
