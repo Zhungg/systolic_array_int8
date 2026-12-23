@@ -83,11 +83,18 @@ foreach {side n sp len} [list bottom [llength $bottom] $sp_bottom $core_w right 
     if {$n * $sp > $len} { error "$side side too short for $n pins at $sp um" }
 }
 
-edit_pin -pin [by_index $left]       -side Left   -layer Metal3 -spread_type center \
+# Bit order (PNR_LOG L-31): -spread_direction clockwise places the list from
+# bottom to top on the LEFT side, left to right on TOP, right to left on
+# BOTTOM. The array has row 0 at the top (partial sums flow down) and
+# column 0 at the left, so:
+#   LEFT   : a_data row 0 (bits 7:0) at the top    -> list reversed
+#   TOP    : w_data column 0 (bits 7:0) at the left -> list as is
+#   BOTTOM : c_data column 0 (bits 31:0) at the left -> list reversed
+edit_pin -pin [lreverse [by_index $left]] -side Left -layer Metal3 -spread_type center \
     -spacing $sp_left   -unit micron -snap track -spread_direction clockwise -fix_overlap -fixed_pin
 edit_pin -pin [by_index $top]        -side Top    -layer Metal4 -spread_type center \
     -spacing $sp_top    -unit micron -snap track -spread_direction clockwise -fix_overlap -fixed_pin
-edit_pin -pin [by_index $bottom]     -side Bottom -layer Metal4 -spread_type center \
+edit_pin -pin [lreverse [by_index $bottom]] -side Bottom -layer Metal4 -spread_type center \
     -spacing $sp_bottom -unit micron -snap track -spread_direction clockwise -fix_overlap -fixed_pin
 edit_pin -pin [right_order $right]   -side Right  -layer Metal3 -spread_type center \
     -spacing $sp_right  -unit micron -snap track -spread_direction clockwise -fix_overlap -fixed_pin

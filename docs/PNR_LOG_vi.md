@@ -428,13 +428,53 @@ Thực hiện ngày 2026-12-23. Log nằm ở `~/s0_tooltest` (ngoài repo).
 - **Cách sửa.** Lưu `SYN_TAG`/`CLK_PERIOD` của người gọi (mặc định `s4a_p3p4` / 3.4) trước khi source `flow_config.sh`, rồi export lại. Đọc chu kỳ synth bằng `sed -n 's/^# CLK_PERIOD=\([0-9.]*\) .*/\1/p'`.
 - **Bằng chứng.** Dòng đầu của lần chạy 3: `=== run dir .../v2_runs/p3p4_u60  (period 3.4 ns, pclk 10.0 ns, util 0.60, syn s4a_p3p4)`. 01 và 02 đều DONE.
 
+## L-31. Floorplan: thứ tự bit của bus `a_data` / `c_data` ngược với vị trí hàng/cột của mảng (đã sửa)
+
+- **Hiện tượng.** Theo `pins.txt` (dump sau lần chạy stage 02 đầu tiên) và `pins_ana.py`:
+  - `a_data` bit 0 (hàng 0) nằm ở **dưới** cạnh trái, trong khi hàng 0 của mảng ở trên (partial sum chảy xuống dưới).
+  - `c_data` bit 0 (cột 0) nằm ở **phải** cạnh dưới, còn `w_data` bit 0 (cột 0) ở trái cạnh trên. Hai bus của cùng một cột bị đặt đối xứng gương.
+- **Nguyên nhân.** `edit_pin -spread_direction clockwise` đặt list theo chiều kim đồng hồ quanh die: cạnh trái từ dưới lên, cạnh trên từ trái sang, cạnh dưới từ phải sang. Script truyền list `by_index` (bit 0 đứng đầu) cho cả bốn cạnh mà không tính tới chiều này.
+- **Cách sửa.** Trong `02_floorplan.tcl`, list cạnh trái và cạnh dưới được đảo bằng `lreverse [by_index ...]`, có comment giải thích chiều clockwise. Cạnh trên và cạnh phải giữ nguyên. Chạy lại stage 02 bằng `RUN_TAG=p3p4_u60 bash physical_design/v2/run_pnr_v2.sh 02`.
+- **Bằng chứng.**
+  - `pins_ana.py` trên `reports/fp_review/opt/pins.txt`:
+    - `BUS a_data: 64 bits, bit0 at 532.86, bit63 at 89.97, monotonic decreasing`: bit 0 nằm ở trên.
+    - `BUS w_data: ... bit0 at 56.90` và `BUS c_data: ... bit0 at 44.50`: cả hai đều có bit 0 bên trái, tăng dần.
+  - `place_opt_design` thử: eGR wirelength H từ 4.214e5 xuống 4.053e5 µm, V từ 5.339e5 xuống 5.260e5 µm. WNS từ −0.004 thành −0.007 ns (chênh 3 ps). Chi tiết ở `docs/tools/innovus.md`, mục "S5b review".
+
+## L-32. Sau `place_opt_design` vẫn còn cell overlap, chỉ `check_place` mới phát hiện (đã xử lý)
+
+- **Hiện tượng.**
+  - `check_place` ngay sau `place_opt_design` báo `Overlapping with other instance: 1354` ở lần chạy thử 1, và `1525` ở lần 2 (pin theo L-31). Cả hai lần đều có `Number of Unplaced Instances = 0`.
+  - Inst overlap chủ yếu là buffer/inverter do opt chèn vào: `FE_OFC*_scan_en`, `FE_OFC*_PRDATA_*`, `FE_OFC*_c_data_*`, `FE_OFC*_irq`.
+  - Log lần 1 có `**WARN: (IMPOPT-7329): Skipping place_detail due to user configuration.` ngay sau `End: GigaOpt postEco DRV Optimization`. Lần 2 không có warning này nhưng vẫn còn overlap.
+  - v1 cũng gặp: `physical_design/logs/04_place.log` có IMPOPT-7329, và `check_place` ở stage 04 báo 519 overlap.
+- **Nguyên nhân, theo những gì quan sát được.**
+  - `place_detail` nội bộ cuối cùng của `place_opt_design` chạy trước các bước TNS opt, reclaim và postEco DRV.
+  - Các bước đó chèn và resize cell ở chế độ không legal: dòng GigaOpt Checkpoint trong log có `-nonLegal` và `-nonLegalPlaceEcoBumpRecoveryInTNSOpt`. Sau đó không còn bước legalize nào.
+  - Không tìm thấy attribute người dùng nào gây ra việc này. Script chỉ đặt dont_use và OCV/CPPR. `get_db attributes *opt*place*` chỉ trả về `place_opt_post_place_tcl` (rỗng) và `place_opt_run_global_place = full`.
+- **Cách xử lý.** Sau `place_opt_design` chạy `check_place`, rồi `place_detail`, rồi `check_place` lần nữa làm cổng kiểm. Đã áp dụng trong `fp_trial_opt.tcl`; stage 04 của v2 sẽ làm giống vậy, và stage fail nếu lần `check_place` thứ hai còn vi phạm.
+- **Bằng chứng.**
+  - Lần 1, chạy `fp_legal_chk.tcl` trên `results/trial_placeopt.enc`:
+    - `Detail placement moves 1406 insts, mean move: 0.49 um, max move: 3.91 um`.
+    - `check_place_after.rpt` không còn vi phạm.
+    - `time_design -pre_cts`: WNS vẫn −0.004 ns, DRV 0.
+  - Lần 2: `moves 1567 insts, mean move: 0.52 um, max move: 3.11 um`. `check_place_legal.rpt` không còn vi phạm.
+
+## Các ghi nhận nhỏ khi review floorplan (đã sửa trong script, không ảnh hưởng kết quả)
+
+- `place_design` thử báo `IMPSP-9099` khi chưa nạp scan chain. Sửa bằng `read_def $SCANDEF` trước khi place, như v1 `04_place`.
+- Gọi `read_db` lần 2 trong cùng session báo `IMPIMEX-7031`. Sửa bằng cách chạy mỗi DB trong một session riêng.
+- `report_congestion -3d` đứng một mình báo `IMPSP-9110`. Phải dùng `-3d -hotspot`.
+- `report_timing -group Async` báo `TA-201`, vì nhóm này do `time_design` tạo. `report_timing -format {endpoint slack}` báo `TCLCMD-981`. Thay bằng `report_timing -check_type recovery`.
+
 ## S5: import + floorplan (run `p3p4_u60`, 3.4 ns, UTIL 0.60)
 
 | Stage | Kết quả |
 |---|---|
 | 01 import | 56270 instance / 498 port / 64365 net, 8 view, 0 `**ERROR` (sau L-29). `time_design -pre_place` WNS +0.369 ns, 0 vi phạm. CDC MET +9.506 / +2.895 ns |
 | 01 ghi nhận | Recovery −4.572 ns (615 endpoint) do `rst_apb_n` fanout 615 / `rst_core_n` fanout 1229 chưa có buffer trước place. Kiểm lại sau `place_opt_design` (stage 04) |
-| 02 floorplan | Core 590.60 × 589.95 µm, die 602.60 × 602.11 µm, util 59.99%. 498/498 pin hợp lệ (trái 67 / trên 67 / dưới 258 / phải 106) |
+| 02 floorplan | Core 590.60 × 589.95 µm, die 602.60 × 602.11 µm, util 59.99%. 498/498 pin hợp lệ (trái 67 / trên 67 / dưới 258 / phải 106). Thứ tự bit sửa theo L-31 |
+| 02 review | 345 row (`mx`/`r0`), không cần well tap/endcap (LEF không có), scan 9 chain/8756 bit. `place_opt_design` thử (pin L-31) sau `place_detail` (L-32): WNS −0.007 ns / TNS −0.050 ns (16 path reg2reg), in2reg +0.130, reg2out +1.058, recovery +1.272 ns, DRV 0, density 47.13%, overflow 0% / 0%, hotspot 3D 0 |
 
 ## S4: kết quả trên netlist chốt `s4a_p3p4` (3.4 ns, PLE rcworst)
 

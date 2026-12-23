@@ -100,11 +100,12 @@ read_db results/sa_01_init.enc
 apply_dont_use
 create_floorplan -site CoreSite -core_density_size [list 1.0 0.60 6.0 6.0 6.0 6.0]
 # nhóm pin theo luồng dữ liệu (regexp trên get_db ports .name), bus theo thứ tự bit
-edit_pin -pin <a_data[0..63] a_valid a_bank a_ready>  -side Left   -layer Metal3 -spread_type center \
+# clockwise: trái đặt từ dưới lên, trên từ trái sang, dưới từ phải sang -> đảo list trái và dưới (L-31)
+edit_pin -pin [lreverse <a_data[0..63] a_valid a_bank a_ready>] -side Left -layer Metal3 -spread_type center \
     -spacing 7.0 -unit micron -snap track -spread_direction clockwise -fix_overlap -fixed_pin
 edit_pin -pin <w_data[0..63] w_valid w_bank w_ready>  -side Top    -layer Metal4 -spread_type center \
     -spacing 7.0 -unit micron -snap track -spread_direction clockwise -fix_overlap -fixed_pin
-edit_pin -pin <c_data[0..255] c_valid c_ready>        -side Bottom -layer Metal4 -spread_type center \
+edit_pin -pin [lreverse <c_data[0..255] c_valid c_ready>] -side Bottom -layer Metal4 -spread_type center \
     -spacing 1.8 -unit micron -snap track -spread_direction clockwise -fix_overlap -fixed_pin
 edit_pin -pin <scan_en scan_in_* test_mode | APB nửa đầu | clk rst_n PCLK PRESETn | APB nửa sau, irq | scan_out_*> \
     -side Right -layer Metal3 -spread_type center \
@@ -132,3 +133,95 @@ Pitch pin tính từ kích thước core thật: dàn pin trên 80% chiều dài
 | File | `results/sa_02_floorplan.enc`, `sa_02_floorplan.fp`, `sa_pins.io` |
 
 So với v1 3.6 ns: core 355.8 µm, die 367.8 × 364.4 µm. v2 lớn hơn khoảng 1.65 lần mỗi chiều.
+
+Lần chạy lại sau L-31 (`logs/02_floorplan.log2`, 95 s): core, die, số pin và pitch giữ nguyên. Chỉ thứ tự bit trên cạnh trái và cạnh dưới thay đổi.
+
+## S5b review: kiểm floorplan trước power grid
+
+Mọi script chỉ đọc DB của stage 02 và ghi DB thử riêng (`results/trial_*.enc`). DB các stage không bị đụng tới.
+
+### Lệnh, chép nguyên văn
+
+Driver dùng chung (scratch `fprev.sh` / `fpopt.sh`), chạy trong `physical_design/v2_runs/p3p4_u60`:
+
+```bash
+export RUN_TAG=p3p4_u60 SYN_TAG=s4a_p3p4 CLK_PERIOD=3.4 UTIL=0.60 MMMC=multi
+export SYN_RUN_DIR=$P/synthesis/v2_runs/s4a_p3p4 PD_RUN_DIR=$P/physical_design/v2_runs/p3p4_u60 SDC_DIR=$PD_RUN_DIR/constraints
+$INNOVUS -stylus -no_gui -batch -files $P/physical_design/v2/scripts/<script>.tcl -log logs/<script> </dev/null
+```
+
+1. `fp_review.tcl`: pin, row, `place_design` thử (không tối ưu), eGR, timing.
+
+```tcl
+read_db results/sa_02_floorplan.enc ; apply_dont_use
+foreach p [get_db ports] { ... [get_db $p .name] [get_db $p .layer.name] [get_db $p .location] }   ;# -> reports/fp_review/pins.txt
+get_db rows ; get_db $rows .orient ; get_db $rows .site.name ; get_db $r .rect ; get_db current_design .core_bbox
+read_def outputs/sa_top_v2.scandef        ;# bắt buộc trước place (IMPSP-9099)
+place_design
+check_place reports/fp_review/check_place.rpt
+route_early_global
+report_congestion -hotspot > reports/fp_review/congestion_hotspot.rpt
+time_design -pre_cts -path_report -slack_report -num_paths 10 -report_dir reports/fp_review/timing -report_prefix sa_trial
+report_timing_summary -checks {setup} -expand_views
+report_timing -check_type recovery -max_paths 3 -view FUNC_SETUP_VIEW
+report_timing -from [all_inputs]  -max_paths 3 -view FUNC_SETUP_VIEW
+report_timing -to   [all_outputs] -max_paths 3 -view FUNC_SETUP_VIEW
+write_db results/trial_place.enc
+```
+
+2. `fp_trial_opt.tcl`: `place_opt_design` thử. Đây là bằng chứng timing/congestion thật cho floorplan.
+
+```tcl
+read_db results/sa_02_floorplan.enc ; apply_dont_use
+# dump pin -> reports/fp_review/opt/pins.txt (như trên)
+read_def outputs/sa_top_v2.scandef
+place_opt_design
+check_place reports/fp_review/opt/check_place.rpt          ;# còn overlap (L-32)
+place_detail
+check_place reports/fp_review/opt/check_place_legal.rpt
+time_design -pre_cts -path_report -slack_report -drv_report -num_paths 10 -report_dir reports/fp_review/opt/timing -report_prefix sa_trialopt
+report_timing_summary -checks {setup} -expand_views ; report_timing -check_type recovery ... ; in2reg ; reg2out (như trên)
+report_congestion -overflow    > reports/fp_review/opt/congestion_overflow.rpt
+report_congestion -3d -hotspot > reports/fp_review/opt/congestion_3d.rpt
+write_db results/trial_placeopt.enc
+```
+
+3. `fp_legal_chk.tcl`: tìm nguyên nhân overlap sau `place_opt_design` (L-32). Đọc `results/trial_placeopt.enc`, `check_place`, `place_detail`, `check_place`, `time_design -pre_cts -drv_report`.
+
+4. Phân tích pin offline: `python3 pins_ana.py`. Script xếp từng pin vào cạnh gần nhất, kiểm nhóm/layer/pitch, kiểm bit 0 nằm ở đầu nào của bus, và vị trí clk/reset.
+
+5. Ảnh: chạy `xvfb-run -a -s "-screen 0 1600x1200x24" $INNOVUS -stylus -files img2.tcl`, trong đó:
+
+```tcl
+read_db $::env(IDB) ; gui_fit ; gui_dump_picture $::env(IOUT) -format PNG -width 1400 -height 1400
+```
+
+Ra `reports/fp_review/floorplan.png` và `trial_placeopt.png`. Không có `-width/-height` thì ảnh chỉ 640×480. Trong Innovus 23.11 không có `gui_set_main_window_geometry` và `win_set_geometry`.
+
+### Kết quả
+
+| Kiểm | Kết quả |
+|---|---|
+| Row | 345 row, orient `mx`/`r0` xen kẽ, phủ hết core. Site `CoreSite` 0.2 × 1.71 µm |
+| Well tap / endcap | LEF gsclib045 không có cell class WELLTAP/ENDCAP. v1 PVS DRC = 0 khi không có chúng, nên không chèn |
+| Scan | `read_def`: 9 chain, 8756 bit |
+| Pin (sau L-31) | trái 67 M3, trên 67 M4, dưới 258 M4, phải 106 M3, không sai nhóm. Pitch thật 7.03 / 7.4 / 2.0 / 4.56 µm. `a_data` bit 0 ở trên (y 532.86), `w_data` và `c_data` bit 0 ở bên trái (x 56.90 / 44.50), đơn điệu. clk/PCLK/rst_n/PRESETn ở 48.1–50.4% chiều cao cạnh phải |
+| `place_design` thử (không opt) | Xoá 1068 buffer/inverter của Genus. WNS −20.762 ns, `max_tran` 1957 net, recovery −15.256 ns, in2reg −1.061 ns. Overflow 0% / 0% |
+
+`place_opt_design` thử, so sánh thứ tự pin cũ và mới (pin mới = L-31). Timing đo sau `place_detail`:
+
+| Mục | Pin cũ | Pin mới |
+|---|---|---|
+| WNS / TNS setup (FUNC, reg2reg) | −0.004 / −0.024 ns, 13 path | −0.007 / −0.050 ns, 16 path |
+| in2reg / reg2out / in2out | +0.262 / +0.952 / +0.817 ns | +0.130 / +1.058 / +0.691 ns |
+| ClockGate | +0.756 ns | +0.583 ns |
+| Recovery (Async) | +1.553 ns | +1.272 ns |
+| DRV real | 0 | 0 |
+| eGR usage H / V | 5.0% / 6.7% (4.214e5 / 5.339e5 µm) | 4.8% / 6.6% (4.053e5 / 5.260e5 µm) |
+| Overflow, hotspot 3D | 0 / 0 | 0 / 0 |
+| Density | 47.26% | 47.13% |
+| Instance | 56738 | 56638 |
+| `check_place` sau `place_opt` / sau `place_detail` | 1354 / 0 | 1525 / 0 |
+| Runtime | 576 s | 699 s |
+
+Sau L-31, wirelength giảm 3.8% (H) và 1.5% (V). WNS chênh 3 ps, nằm trong mức nhiễu của optimizer. Recovery −4.572 ns lúc import đã hết: `place_opt_design` buffer cây reset.
