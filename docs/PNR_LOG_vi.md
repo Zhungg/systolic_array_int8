@@ -460,6 +460,22 @@ Thực hiện ngày 2026-12-23. Log nằm ở `~/s0_tooltest` (ngoài repo).
     - `time_design -pre_cts`: WNS vẫn −0.004 ns, DRV 0.
   - Lần 2: `moves 1567 insts, mean move: 0.52 um, max move: 3.11 um`. `check_place_legal.rpt` không còn vi phạm.
 
+## L-33. Stage 04: report lỗi ở cuối script làm mất kết quả placement 15 phút (đã sửa)
+
+- **Hiện tượng.** Lần chạy 1 của `04_place.tcl` (`logs/04_place.log`, nay lưu thành `04_place_run1.log`) đã place xong và qua cổng kiểm (`CHECK_PLACE_FINAL = 0`), nhưng driver báo `*** 04_place FAILED` với các lỗi:
+  - `**ERROR: (TCLCMD-1130): The '-late' and '-early' options to the report_timing_summary command can only be specified together when the timing system is in simultaneous setup and hold mode.`
+  - `**ERROR: (TCLCMD-1045): 'removal' checks can only be reported in 'hold' analysis mode, or simultaneous setup/hold analysis mode.`
+  - Tiếp theo là `IMPSE-110 ... line 76: errors out`. `write_db` nằm cuối script nên `sa_04_place.enc` không được ghi.
+- **Nguyên nhân.**
+  - `report_timing_summary -checks {setup hold}` và `report_timing -check_type removal` cần simultaneous setup/hold mode, trong khi session đang ở setup mode sau `time_design`.
+  - `write_db` đặt sau toàn bộ report, nên một lỗi report làm mất kết quả của `place_opt_design`.
+- **Cách sửa.**
+  - `write_db $DB(place)` được chuyển lên ngay sau cổng `check_place`. Các report sau đó không thay đổi design.
+  - `report_timing_summary` chỉ dùng `-checks {setup}`. Hold theo từng view lấy từ `time_design -pre_cts -hold` (`timing/sa_place_hold.summary.gz`).
+  - Bỏ report removal ở stage 04. Removal kiểm lại sau CTS.
+  - Script cũng bỏ `get_db scan_chains`, vì lệnh này trả về 0 dù `trace_scan` báo 9 chain; số chain lấy từ `trace_scan`.
+- **Bằng chứng.** Lần chạy 2 (`logs/04_place.log1`): `stage04 rc=0`, `STAGE_04_PLACE_DONE`, không có `**ERROR`, `results/sa_04_place.enc` đã được ghi.
+
 ## Các ghi nhận nhỏ khi review floorplan (đã sửa trong script, không ảnh hưởng kết quả)
 
 - `place_design` thử báo `IMPSP-9099` khi chưa nạp scan chain. Sửa bằng `read_def $SCANDEF` trước khi place, như v1 `04_place`.
@@ -476,6 +492,7 @@ Thực hiện ngày 2026-12-23. Log nằm ở `~/s0_tooltest` (ngoài repo).
 | 02 floorplan | Core 590.60 × 589.95 µm, die 602.60 × 602.11 µm, util 59.99%. 498/498 pin hợp lệ (trái 67 / trên 67 / dưới 258 / phải 106). Thứ tự bit sửa theo L-31 |
 | 02 review | 345 row (`mx`/`r0`), không cần well tap/endcap (LEF không có), scan 9 chain/8756 bit. `place_opt_design` thử (pin L-31) sau `place_detail` (L-32): WNS −0.007 ns / TNS −0.050 ns (16 path reg2reg), in2reg +0.130, reg2out +1.058, recovery +1.272 ns, DRV 0, density 47.13%, overflow 0% / 0%, hotspot 3D 0 |
 | 03 power | Ring M11/M10 2.0/0.5/0.5 µm. Stripe M10 dọc + M11 ngang, mỗi lớp 30 cặp, 1.0 µm, pitch 20 µm. Follow-pin M1 173 rail/net, 47734 via/net. `check_drc` sạch sau từng bước (ring, M10, M11, follow-pin). `check_connectivity`: chỉ có 692 `IMPVFC-94` dangling ở 2 đầu rail tại mép core (v1: 406, về 0 ở stage 07) |
+| 04 place | Scan 9 chain/8756 bit được reorder. Path group reg2reg weight 2/effort high. Hệ số RC pre-route cap 1.133–1.140 (`report_rc_factors` so với IQuantus high, áp trước `place_opt_design`). Sau `place_detail` + 33 tie cell: `check_place` 0. Setup FUNC WNS −0.005 / TNS −0.013 ns (7 path reg2reg), in2reg +0.025 ns, hold thấp nhất +0.014 ns, recovery +1.336 ns, DRV 0, overflow 0%, hotspot 0, 57272 inst |
 
 ## S4: kết quả trên netlist chốt `s4a_p3p4` (3.4 ns, PLE rcworst)
 

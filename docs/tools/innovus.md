@@ -294,3 +294,74 @@ Sau mỗi bước, script đếm special wire và via theo layer: `get_db net:VD
 - `IMPVFC-96` (20 lần hiện, phần còn lại bị chặn bởi `EMS-27`): pin D/RN được nối thẳng vào VDD, ví dụ `u_rst_apb/rst_ff1_reg` D và RN của `p_q_reg`. Đây là hằng số từ netlist Genus. Stage 04 sẽ thay bằng TIEHI/TIELO bằng `add_tieoffs`, giống v1.
 - `check_floorplan`: `No. of regular pre-routes not on tracks : 0`, core utilization 59.99%. `check_pin_assignment`: 498/498 hợp lệ.
 - Lần chạy đầu (`03_power.log`, 89 s) cho cùng wire, via và report DRC. Nhưng helper đếm `get_db markers` nên in ra `PG_DRC_fp = 692 markers`: số này gộp cả marker dangling của connectivity, không phải DRC. Đã đổi helper sang đọc kết luận trong file `drc_*.rpt`. Câu `get_db attributes add_stripes_*` (in danh sách attribute) trả về rỗng và đã bị bỏ; mọi `set_db add_rings_*` và `add_stripes_*` đều được nhận, không có error.
+
+## S5d: placement (`04_place.tcl`)
+
+Kế hoạch đã chốt ngày 2026-12-24, đối chiếu skill innovus-block (ch06, ch07, ch09, ch10) với v1 `04_place`. Early clock flow chưa bật ở stage này mà để sang S5e cùng CTS spec.
+
+### Lệnh, chép nguyên văn
+
+Chạy: `RUN_TAG=p3p4_u60 bash physical_design/v2/run_pnr_v2.sh 04`. Trước đó đã kiểm cú pháp bằng `help` trong một session riêng (`logs/help04.tcl`). Kết quả: `report_scan_chains` không có trong 23.11 (`No help entry`); các lệnh dưới đây đều có.
+
+```tcl
+read_db results/sa_03_power.enc ; apply_dont_use
+read_def outputs/sa_top_v2.scandef
+trace_scan -verbose true
+create_basic_path_groups -expanded
+report_path_groups > reports/place/path_groups.rpt
+set_path_group_options reg2reg   -effort_level high -weight 2
+set_path_group_options reg2cgate -weight 1
+source physical_design/v2/scripts/rc_factors_pre_route.tcl   ;# update_rc_corner -pre_route_cap/-pre_route_res
+place_opt_design -report_dir reports/place/place_opt -report_prefix sa_place_opt
+check_place reports/place/check_place_after_placeopt.rpt
+add_tieoffs -lib_cell {TIEHI TIELO}
+place_detail
+check_place reports/place/check_place.rpt            ;# cổng: lỗi nếu còn vi phạm (L-32)
+write_db results/sa_04_place.enc                     ;# ghi DB trước các report (L-33)
+trace_scan -verbose false
+write_def_by_section reports/place/scan_reordered.def -scan_chains -no_nets -no_comp
+report_rc_factors -pre_route true -reference high -out_file reports/place/rc_factors_check.tcl
+report_congestion -overflow    > reports/place/congestion_overflow.rpt
+report_congestion -3d -hotspot > reports/place/congestion_3d.rpt
+report_density_map -grid_length 10 -threshold 0.75 > reports/place/density_map.rpt
+check_floorplan -report_density -out_file reports/place/check_floorplan.rpt
+time_design -pre_cts -expanded_views -path_report -slack_report -drv_report -num_paths 10 -report_dir reports/place/timing -report_prefix sa_place
+time_design -pre_cts -hold -expanded_views -report_dir reports/place/timing -report_prefix sa_place
+report_timing_summary -checks {setup} -expand_views > reports/place/timing_summary.rpt
+report_timing -check_type recovery -max_paths 3 > reports/place/recovery.rpt
+report_timing -from [all_inputs] -max_paths 3 ; report_timing -to [all_outputs] -max_paths 3
+```
+
+### Hệ số RC (innovus-block ch09)
+
+Lần chạy 1 (`logs/04_place_run1.log`, report ở `reports/place_run1/`) dùng hệ số mặc định 1.0. `report_rc_factors -pre_route true -reference high` so với IQuantus effort high và đề nghị như sau:
+
+| RC corner | pre_route_cap | pre_route_res |
+|---|---|---|
+| RC_WORST_125 | 1.140 | 1.016 |
+| RC_WORST_0 | 1.140 | 1.021 |
+| RC_BEST_125 | 1.133 | 1.011 |
+| RC_BEST_0 | 1.133 | 1.015 |
+
+Cap lệch khoảng 14%, nằm ngoài khoảng 0.9–1.1 mà khoá học coi là ổn, nhưng vẫn trong ±20%. Người dùng đồng ý áp hệ số trước `place_opt_design` (file `physical_design/v2/scripts/rc_factors_pre_route.tcl`). Trong log lần 2, `RC_FACTOR` xác nhận cả 4 corner đã nhận giá trị. Lần kiểm lại sau place đề nghị 1.139/1.133 (cap) và 1.014–1.023 (res), gần như trùng với giá trị đang dùng.
+
+### Kết quả (lần 2, `logs/04_place.log1`, 891 s)
+
+| Mục | Lần 1 (hệ số 1.0) | Lần 2 (hệ số RC) |
+|---|---|---|
+| Setup FUNC WNS / TNS | −0.014 / −0.031 ns, 8 path reg2reg | **−0.005 / −0.013 ns, 7 path reg2reg** |
+| in2reg / reg2out / in2out / reg2cgate | +0.233 / +0.828 / +0.808 / +0.822 ns | +0.025 / +1.082 / +0.760 / +0.817 ns |
+| SCAN_SETUP_VIEW | +43.917 ns | +43.715 ns |
+| Hold, thấp nhất trên mọi view | +0.012 ns | +0.014 ns (FUNC_HOLD +0.015, SCAN_HOLD +0.014) |
+| Recovery | +1.712 ns | +1.336 ns |
+| DRV (real) | 0 | 0 |
+| `check_place` sau `place_opt` / sau `place_detail` | 1447 / 0 | 1864 / 0 |
+| Tie cell | 33 | 33 |
+| Instance | không ghi DB | 57272 |
+| eGR usage H / V, overflow, hotspot 3D | 5.1% / 7.1%, 0, 0 | 5.1% / 7.1% (4.057e5 / 5.401e5 µm), 0, 0 |
+| Bin density > 0.75 (bin 86 site × 10 row) | 5.55% (68/1225) | 7.51% (92/1225), tối đa (0.80–0.85] 2 bin |
+
+- Scan: `trace_scan` báo `Successfully traced 9 scan chains (total 8756 scan bits)` và `9 scan chains passed sanity check`. Reorder chạy trong `place_opt_design` (`Begin: Reorder Scan Chains`). `get_db scan_chains` trả về 0 nên không dùng để đếm. Chain sau reorder ở `reports/place/scan_reordered.def`.
+- Warning: `IMPEXT-1392` (19 lần hiện) xuất phát từ bước extraction IQuantus của `report_rc_factors` trên dây eGR (`No physical connectivity found between terminal wire segment`). eGR không DRC/LVS clean (ch07) nên đây là điều dự kiến. `IMPOPT-7330`: fanout của `scan_en` và `rst_core_n` vượt `delaycal_use_default_delay_limit 1000`.
+- WNS −5 ps ở 7 path reg2reg là pre-CTS với clock ý tưởng. Sẽ xử lý ở CTS (useful skew) và `opt_design -post_cts`.
+- Ảnh: `reports/place/place.png`, bản sao ở `docs/img/v2_place.png`.
