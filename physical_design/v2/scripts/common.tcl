@@ -26,6 +26,7 @@ set_multi_cpu_usage -local_cpu 4
 
 set DB(init)  [file join $RES sa_01_init.enc]
 set DB(fp)    [file join $RES sa_02_floorplan.enc]
+set DB(pwr)   [file join $RES sa_03_power.enc]
 
 # re-applied after every read_db (attribute is not always saved)
 proc apply_dont_use {} {

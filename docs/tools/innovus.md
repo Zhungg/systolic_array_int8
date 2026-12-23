@@ -225,3 +225,72 @@ Ra `reports/fp_review/floorplan.png` và `trial_placeopt.png`. Không có `-widt
 | Runtime | 576 s | 699 s |
 
 Sau L-31, wirelength giảm 3.8% (H) và 1.5% (V). WNS chênh 3 ps, nằm trong mức nhiễu của optimizer. Recovery −4.572 ns lúc import đã hết: `place_opt_design` buffer cây reset.
+
+## S5c: power grid (`03_power.tcl`)
+
+### Lệnh, chép nguyên văn
+
+Chạy: `RUN_TAG=p3p4_u60 bash physical_design/v2/run_pnr_v2.sh 03`
+
+```tcl
+read_db results/sa_02_floorplan.enc ; apply_dont_use
+# 1. core ring: M11 trên/dưới, M10 trái/phải (giống v1)
+set_db add_rings_target default ; set_db add_rings_extend_over_row 0 ; set_db add_rings_ignore_rows 0
+set_db add_rings_avoid_short 0 ; set_db add_rings_skip_shared_inner_ring none
+set_db add_rings_stacked_via_top_layer Metal11 ; set_db add_rings_stacked_via_bottom_layer Metal1
+set_db add_rings_via_using_exact_crossover_size 1 ; set_db add_rings_orthogonal_only true
+set_db add_rings_skip_via_on_pin { standardcell } ; set_db add_rings_skip_via_on_wire_shape { noshape }
+add_rings -nets {VDD VSS} -type core_rings -follow core \
+    -layer  {top Metal11 bottom Metal11 left Metal10 right Metal10} \
+    -width  {top 2.0 bottom 2.0 left 2.0 right 2.0} \
+    -spacing {top 0.5 bottom 0.5 left 0.5 right 0.5} \
+    -offset {top 0.5 bottom 0.5 left 0.5 right 0.5} \
+    -center 0 -threshold 0 -jog_distance 0 -snap_wire_center_to_grid none
+check_drc -limit 10000 -out_file reports/power/drc_ring.rpt
+# 2. stripe M10 dọc (giống v1)
+set_db add_stripes_stacked_via_top_layer Metal11 ; set_db add_stripes_stacked_via_bottom_layer Metal1
+add_stripes -nets {VDD VSS} -layer Metal10 -direction vertical \
+    -width 1.0 -spacing 1.5 -set_to_set_distance 20 -start_from left -start_offset 5 -stop_offset 0 \
+    -switch_layer_over_obs false -max_same_layer_jog_length 2 \
+    -pad_core_ring_top_layer_limit Metal11 -pad_core_ring_bottom_layer_limit Metal1 \
+    -block_ring_top_layer_limit Metal11 -block_ring_bottom_layer_limit Metal1 \
+    -use_wire_group 0 -snap_wire_center_to_grid none
+check_drc -limit 10000 -out_file reports/power/drc_m10.rpt
+# 3. stripe M11 ngang (mới ở v2): via chỉ xuống tới M10
+set_db add_stripes_stacked_via_top_layer Metal11 ; set_db add_stripes_stacked_via_bottom_layer Metal10
+add_stripes -nets {VDD VSS} -layer Metal11 -direction horizontal \
+    -width 1.0 -spacing 1.5 -set_to_set_distance 20 -start_from bottom -start_offset 5 -stop_offset 0 \
+    -switch_layer_over_obs false -max_same_layer_jog_length 2 \
+    -pad_core_ring_top_layer_limit Metal11 -pad_core_ring_bottom_layer_limit Metal10 \
+    -block_ring_top_layer_limit Metal11 -block_ring_bottom_layer_limit Metal10 \
+    -use_wire_group 0 -snap_wire_center_to_grid none
+check_drc -limit 10000 -out_file reports/power/drc_m11.rpt
+# 4. follow-pin M1 (giống v1)
+set_db route_special_via_connect_to_shape { stripe }
+route_special -connect {core_pin} -nets {VDD VSS} -layer_change_range {Metal1 Metal11} -core_pin_target {stripe} \
+    -allow_jogging 1 -allow_layer_change 1 -crossover_via_layer_range {Metal1 Metal11} -target_via_layer_range {Metal1 Metal11}
+check_drc -limit 10000 -out_file reports/power/drc_fp.rpt
+# 5. kiểm
+check_connectivity -type special -nets {VDD VSS} -check_pg_ports -out_file reports/power/pg_connectivity.rpt
+check_floorplan -report_density -out_file reports/power/check_floorplan.rpt
+check_pin_assignment -out_file reports/power/check_pin_assignment.rpt
+write_db results/sa_03_power.enc
+```
+
+Sau mỗi bước, script đếm special wire và via theo layer: `get_db net:VDD .special_wires`, `.layer.name`, `.special_vias`. Kết luận DRC lấy từ chính file report (xem ghi chú bên dưới). Ảnh: `fp_image.tcl` với `IDB=results/sa_03_power.enc`, ra `reports/power/power.png` (bản sao ở `docs/img/v2_power.png`).
+
+### Kết quả (log `logs/03_power.log1`, 48 s)
+
+| Bước | Wire mỗi net (VDD = VSS) | Via mỗi net | `check_drc` |
+|---|---|---|---|
+| Ring | 4 (M10 2, M11 2) | 4 | No DRC violations were found |
+| + stripe M10 | 34 (M10 32 = 30 stripe + 2 cạnh ring) | 64 | No DRC violations were found |
+| + stripe M11 | 64 (M11 32) | 1024 | No DRC violations were found |
+| + follow-pin | 237 (M1 173) | 47734 | No DRC violations were found |
+
+- Ring chiếm 2 × 2.0 + 0.5 + 0.5 = 5.0 µm, trong margin 6.0 µm. Khe giữa hai ring 0.5 µm thỏa SPACINGTABLE của M10/M11 (rộng 1.5–2.5 µm thì cần tối đa 0.45 µm).
+- 345 row cho 346 rail M1, VDD và VSS mỗi net 173 rail.
+- `check_connectivity`: `692 Problem(s) (IMPVFC-94): The net has dangling wire(s)`. Cả 692 đều là đầu rail M1 ở mép core (x = 6.000 và 596.600), tức 346 rail × 2 đầu. Không có lỗi open hay short. v1 cùng bước này có 406 dangling, và về 0 ở stage 07 (`Found no problems or warnings`) khi cell và filler đã lấp các hàng. Sẽ kiểm lại ở stage 07 v2.
+- `IMPVFC-96` (20 lần hiện, phần còn lại bị chặn bởi `EMS-27`): pin D/RN được nối thẳng vào VDD, ví dụ `u_rst_apb/rst_ff1_reg` D và RN của `p_q_reg`. Đây là hằng số từ netlist Genus. Stage 04 sẽ thay bằng TIEHI/TIELO bằng `add_tieoffs`, giống v1.
+- `check_floorplan`: `No. of regular pre-routes not on tracks : 0`, core utilization 59.99%. `check_pin_assignment`: 498/498 hợp lệ.
+- Lần chạy đầu (`03_power.log`, 89 s) cho cùng wire, via và report DRC. Nhưng helper đếm `get_db markers` nên in ra `PG_DRC_fp = 692 markers`: số này gộp cả marker dangling của connectivity, không phải DRC. Đã đổi helper sang đọc kết luận trong file `drc_*.rpt`. Câu `get_db attributes add_stripes_*` (in danh sách attribute) trả về rỗng và đã bị bỏ; mọi `set_db add_rings_*` và `add_stripes_*` đều được nhận, không có error.

@@ -475,6 +475,7 @@ Thực hiện ngày 2026-12-23. Log nằm ở `~/s0_tooltest` (ngoài repo).
 | 01 ghi nhận | Recovery −4.572 ns (615 endpoint) do `rst_apb_n` fanout 615 / `rst_core_n` fanout 1229 chưa có buffer trước place. Kiểm lại sau `place_opt_design` (stage 04) |
 | 02 floorplan | Core 590.60 × 589.95 µm, die 602.60 × 602.11 µm, util 59.99%. 498/498 pin hợp lệ (trái 67 / trên 67 / dưới 258 / phải 106). Thứ tự bit sửa theo L-31 |
 | 02 review | 345 row (`mx`/`r0`), không cần well tap/endcap (LEF không có), scan 9 chain/8756 bit. `place_opt_design` thử (pin L-31) sau `place_detail` (L-32): WNS −0.007 ns / TNS −0.050 ns (16 path reg2reg), in2reg +0.130, reg2out +1.058, recovery +1.272 ns, DRV 0, density 47.13%, overflow 0% / 0%, hotspot 3D 0 |
+| 03 power | Ring M11/M10 2.0/0.5/0.5 µm. Stripe M10 dọc + M11 ngang, mỗi lớp 30 cặp, 1.0 µm, pitch 20 µm. Follow-pin M1 173 rail/net, 47734 via/net. `check_drc` sạch sau từng bước (ring, M10, M11, follow-pin). `check_connectivity`: chỉ có 692 `IMPVFC-94` dangling ở 2 đầu rail tại mép core (v1: 406, về 0 ở stage 07) |
 
 ## S4: kết quả trên netlist chốt `s4a_p3p4` (3.4 ns, PLE rcworst)
 

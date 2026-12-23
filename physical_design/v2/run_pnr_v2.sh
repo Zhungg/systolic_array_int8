@@ -5,6 +5,7 @@
 #       bash physical_design/v2/run_pnr_v2.sh 01|02|...
 #   01  import (scan netlist + MMMC + LEF)  -> results/sa_01_init.enc
 #   02  floorplan + pins                    -> results/sa_02_floorplan.enc
+#   03  power grid (ring, M10/M11 stripes, follow-pins) -> results/sa_03_power.enc
 # Inputs : synthesis/v2_runs/<SYN_TAG>/outputs/{sa_top_v2_dft.v, sa_top_v2.scandef}
 # SDCs   : generated per run by constraints/v2/gen_sdc_v2.sh (Innovus variant,
 #          -datapath_only) into <run dir>/constraints/
