@@ -41,7 +41,7 @@ proc timing_checks {tag} {
 set_db design_flow_effort extreme
 set_db route_design_with_timing_driven true
 set_db route_design_with_si_driven true
-set_db route_detail_use_multi_cut_via_effort medium
+set_db route_detail_use_multi_cut_via_effort high   ;# L-38 (medium before)
 set_db route_detail_fix_antenna true
 set_db route_design_antenna_diode_insertion true
 set_db route_design_antenna_cell_name ANTENNA
@@ -90,8 +90,18 @@ route_eco -fix_drc
 # antenna ECO on the clock nets: reroute, then a buffer at each violating
 # CK pin, then DRV + hold opt and DRC clean-up (L-37)
 source [file join $V2 scripts ant_fix.tcl]
-set f [file join $R 06c check_place.rpt]
+# one route_eco -fix_drc pass can leave a few shorts/spacings (min-cut run:
+# 1 Metal1 ParallelRunLength spacing, L-39): repeat until clean, max 3 passes
 file mkdir [file join $R 06c]
+for {set i 1} {$i <= 3} {incr i} {
+    set f [file join $R 06c drc_eco_$i.rpt]
+    check_drc -limit 100000 -out_file $f
+    set n [drc_count $f]
+    puts "DRC_ECO_PASS $i before = $n"
+    if {$n == 0} break
+    route_eco -fix_drc
+}
+set f [file join $R 06c check_place.rpt]
 check_place $f
 puts "ROUTE_INSTS = [llength [get_db insts]]"
 write_db $DB(route)                                  ;# before the reports (L-33)

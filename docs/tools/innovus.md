@@ -655,3 +655,56 @@ report_timing_summary -checks {setup hold drv clock} -expand_views ; report_timi
 | File xuất | `sa_top_postroute.v`, `sa_top_postroute_pg.v`, `sa_top_postroute_slow.sdf`, `sa_top_postroute_fast.sdf`, `sa_top_postroute.spef` |
 
 Warning khác: `IMPSP-5217` (add filler trên DB đã route; v1 cùng tình trạng, DRC sau filler vẫn 0), `IMPSP-9057` (filler FIXED), `IMPTCM-77` (option NanoRoute đã lỗi thời).
+
+## S5h: sửa theo PVS DRC (L-38, L-39); bản cuối của `p3p4_u60_mvt`
+
+PVS DRC tìm ra rule stack via `VIAk.X.3_VIAk.X.4`, rule mà Innovus `check_drc` không kiểm (chi tiết ở `docs/tools/pvs.md` và PNR_LOG L-38).
+
+Thay đổi trong `05_cts.tcl` (chạy lại 05 → 05h → 06 → 07):
+
+```tcl
+create_route_rule -name CTS_2W2S -width_multiplier {Metal4:Metal5 2} -spacing_multiplier {Metal4:Metal5 2} -min_cut {Via1:Via4 2}
+create_route_rule -name CTS_LEAF_2CUT -min_cut {Via1:Via3 2}
+create_route_type -name cts_trunk -route_rule CTS_2W2S -prefer_multi_cut_via -top_preferred_layer Metal5 -bottom_preferred_layer Metal4 -preferred_routing_layer_effort high
+create_route_type -name cts_leaf  -route_rule CTS_LEAF_2CUT -prefer_multi_cut_via -top_preferred_layer Metal4 -bottom_preferred_layer Metal3 -preferred_routing_layer_effort high
+set_db route_detail_use_multi_cut_via_effort high
+```
+
+Trong `06_route.tcl`: multi-cut effort `high`, và lặp `check_drc` → `route_eco -fix_drc` tối đa 3 vòng (L-39).
+
+Stage mới `06v_viafix.tcl` (`CTS_CFG=A CTS_PICK=A RUN_TAG=p3p4_u60_mvt VT=multi bash physical_design/v2/run_pnr_v2.sh 06v 07`):
+
+```tcl
+read_db results/sa_06_route.enc
+# điểm lỗi: pvs/drc_prefill/viastack_pts.txt; chọn net có via phủ >= 5 tầng cut tại điểm đó (.via_def.name M<a>_M<b>)
+set_route_attributes -nets <n> -top_preferred_routing_layer 5 -preferred_routing_layer_effort hard
+delete_routes -net <nets> ; route_eco
+set_db opt_hold_target_slack 0.03 ; opt_design -post_route -drv
+check_drc -> route_eco -fix_drc (tối đa 3 vòng) ; check_drc ; check_connectivity -type regular ; check_antenna ; check_place
+write_db results/sa_06_route.enc ; time_design -post_route [-hold] -expanded_views
+# cổng: drc 0, connectivity sạch, antenna 0
+```
+
+Kết quả từng bước:
+
+| Bước | Log | Kết quả |
+|---|---|---|
+| 05 CTS (clock M3–M5) | `05_cts.log2`, 731 s | 56762 inst. Vt 29105 / 27140 / 517 |
+| 05h hold | `05h_hold.log2`, 283 s | 58314 inst |
+| 06 route | `06_route.log5`, 1405 s | `CLOCK_DRC_BEFORE = 836` → 0. `ANT_ECO_0 = 0`. `DRC_ECO_PASS 2 before = 0`. Cổng: drc 0, opens 0, antenna 0 |
+| 06v vòng 1 | `06v_viafix.log`, 161 s | 36 điểm, 31 net giới hạn tối đa M5. Cổng 0/0/0. Sau đó 07: max_tran 7 net (93 term, −0.075 ns) → thêm `-drv` |
+| 06v vòng 2 | `06v_viafix.log1`, 247 s | 0 điểm, opt DRV. Cổng 0/0/0 |
+| 07 finish | `07_finish.log4`, 328 s | `FINISH_GATE drc=0 conn_problems=0 pg_problems=0 antenna=0 oai32x1=0` |
+
+Bản cuối (`reports/finish`):
+
+| Mục | Kết quả |
+|---|---|
+| Setup FUNC WNS / TNS | **+0.015 ns / 0** |
+| Hold WNS, mọi view | **+0.007 ns** (dưới target 0.03 nhưng dương) |
+| DRV | 0 |
+| Recovery / removal | +1.652 / +0.031 ns |
+| Clock clk | Insertion 0.366–0.534 ns, skew 0.169 ns; pclk skew 0.181 ns; 60 buffer + 169 ICG |
+| Power (vectorless) | 12.015 mW, trong đó clock 0.828 mW |
+| Std cell / filler | 59094 (163483.524 µm²) / 75746. Vt SVT/LVT/HVT 23568 / 27753 / 7773 |
+| PVS DRC trước fill | 14, chỉ density |

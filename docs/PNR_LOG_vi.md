@@ -535,6 +535,37 @@ Thực hiện ngày 2026-12-23. Log nằm ở `~/s0_tooltest` (ngoài repo).
   - Probe trên DB cho thấy vòng ECO làm hold giảm từ +0.028 xuống +0.004 ns, nên thêm bước `-hold`.
 - **Bằng chứng.** `logs/06_route.log1`: `ANT_ECO_0 = 6`, `ANT_ECO_1 = 2`, 2 dòng `ANT_ECO_BUFFER`, `ANT_ECO_2 = 0`, `ROUTE_GATE drc=0 opens=0 antenna=0`, `STAGE_06_ROUTE_DONE`. `reports/route/06c`: `No DRC violations were found`, connectivity `Found no problems or warnings.`, max_tran 0, setup +0.046 ns, hold +0.029 ns.
 
+## L-38. PVS DRC: stack via không đủ 2 cut thẳng hàng (`VIAk.X.3_VIAk.X.4`), Innovus không bắt được (đã sửa)
+
+- **Hiện tượng.** PVS DRC (`pvlDRC.rul` gpdk045, bật `CHECK_DENSITY`) trên `sa_top_final.gds` của `p3p4_u60_mvt` (clock M5–M8, via đơn cut) báo `VIAk.X.3_VIAk.X.4` 373, `_2` 57, `_3` 17, tổng **447**, kèm caption `Metal1 through Metal6 stack must have two or more stacked Vias at all levels`. Innovus `check_drc` vẫn báo 0, vì rule này không có trong LEF. Report lưu ở `pvs/drc_prefill_l38`.
+- **Nguyên nhân.**
+  - Deck định nghĩa: `select -enclose metal_1_6_stack via_1_5_stack -eq 1`. Vùng mà M1..M6 chồng lên nhau chỉ chứa đúng 1 khối giao của Via1..Via5 thì bị tính lỗi. Tương tự cho M2..M7 và M3..M8.
+  - Route type clock đặt ở 05 (trunk M7/M8 với NDR `CTS_2W2S`, leaf M5/M6) buộc dây clock đi từ pin M1 lên M5–M8 bằng stack thẳng. `via_probe.tcl` tìm thấy net clock (`CTS_*`, `rc_gclk_*`) tại 429 lần xuất hiện ở các điểm lỗi.
+  - Thử lần 1: NDR `-min_cut {Via1:Via7 2}`, `-prefer_multi_cut_via`, `route_detail_use_multi_cut_via_effort high`. Kết quả còn **287** (226 / 44 / 17, `pvs/drc_prefill_l38b`). `via_probe2.tcl` cho thấy via đã là 2 cut, nhưng router xen kẽ hướng theo lớp (`M2_M1_1x2_VV_C`, `M3_M2_2x1_VH_E`, `M4_M3_2x1_HV_W`, ...). Cặp dọc giao cặp ngang chỉ còn 1 cột cut chung, nên `-eq 1` vẫn đúng.
+- **Cách sửa.**
+  1. `05_cts.tcl`: hạ clock xuống trunk M4/M5 (`CTS_2W2S`, `-min_cut {Via1:Via4 2}`) và leaf M3/M4 (`CTS_LEAF_2CUT`, `-min_cut {Via1:Via3 2}`), multi-cut effort `high` (người dùng chọn ngày 2026-12-24). Stack clock cao nhất còn M1→M5. Kết quả: **36** lỗi (27 / 9 / 0, `pvs/drc_prefill_l38c`), toàn bộ trên net signal (`via_probe.tcl`: `CLASS signal 111`, không có net clock).
+  2. Thêm `run_pvs_drc.sh`: sau DRC, ghi toạ độ lỗi via stack ra `viastack_pts.txt` (µm).
+  3. Thêm stage `06v_viafix.tcl`, chạy sau 06, quy trình như sau:
+     - Đọc `viastack_pts.txt`. Tại mỗi điểm, chọn net có via phủ từ 5 tầng cut trở lên.
+     - Với các net đó: `set_route_attributes -nets <n> -top_preferred_routing_layer 5 -preferred_routing_layer_effort hard`, rồi `delete_routes -net` và `route_eco`.
+     - Chạy `opt_design -post_route -drv`, lặp `route_eco -fix_drc`, rồi cổng kiểm.
+     - Sau đó chạy 07 và PVS DRC, lặp đến khi danh sách điểm rỗng.
+     - Vòng 1 chọn được 31 net và đưa via stack về 0, nhưng 07 báo max_tran 7 net (93 term, −0.075 ns) do dây bị kéo dài trên lớp thấp. Vì vậy `-drv` được thêm vào 06v, và vòng 2 đưa max_tran về 0.
+- **Bằng chứng.** `logs/06v_viafix.log`: `VIAFIX_POINTS = 36`, `VIAFIX_NETS = 31`. `logs/06v_viafix.log1` (vòng 2): `VIAFIX_POINTS = 0`, `VIAFIX_GATE drc=0 conn_problems=0 antenna=0`. PVS `pvs/drc_prefill/result.sum`: không còn `VIAk.X.3*`, `VIASTACK_POINTS 0`, `Total DRC Results : 14` (chỉ còn density).
+- **Đánh đổi** (bản clock M5–M8 có `min_cut` so với bản M3–M5 cuối):
+  - Skew clk 0.134 → 0.169 ns.
+  - Insertion 0.416–0.551 → 0.366–0.534 ns.
+  - Clock power 0.771 → 0.828 mW.
+  - Setup +0.028 → +0.015 ns.
+  - Hold +0.029 → +0.007 ns: bước `-drv` của 06v kéo hold xuống dưới target 0.03 nhưng vẫn dương.
+
+## L-39. Route: một vòng `route_eco -fix_drc` để sót 1 lỗi spacing Metal1 (đã sửa)
+
+- **Hiện tượng.** Lần chạy 06 đầu tiên với NDR `min_cut` (`logs/06_route.log3`): `ROUTE_GATE drc=1 opens=0 antenna=0`. Lỗi là `SPACING: ( ParallelRunLength Spacing ) Regular Wire of Net u_core/g_pp[1].u_pp/n_2846 & Regular Wire of Net u_core/g_pp[1].u_pp/n_2842 ( Metal1 )` tại (101.340, 75.060). Report lưu ở `reports/route_l39`.
+- **Nguyên nhân.** Chỉ có một lần `route_eco -fix_drc` sau `ant_fix.tcl` (opt DRV/hold), và lần đó không sửa hết.
+- **Cách sửa.** Trong `06_route.tcl` (và `06v_viafix.tcl`): lặp `check_drc` → `route_eco -fix_drc` tối đa 3 vòng, dừng khi DRC = 0.
+- **Bằng chứng.** `logs/06_route.log4`: `DRC_ECO_PASS 1 before = 1`, `DRC_ECO_PASS 2 before = 0`, `ROUTE_GATE drc=0 opens=0 antenna=0`.
+
 ## Các ghi nhận nhỏ khi review floorplan (đã sửa trong script, không ảnh hưởng kết quả)
 
 - `place_design` thử báo `IMPSP-9099` khi chưa nạp scan chain. Sửa bằng `read_def $SCANDEF` trước khi place, như v1 `04_place`.
@@ -558,6 +589,7 @@ Thực hiện ngày 2026-12-23. Log nằm ở `~/s0_tooltest` (ngoài repo).
 | 06 route (sau L-35) | Clock ECO: DRC clock 1113 → 0. `globalRoute`: overflow 0.00% / 0.00%, hotspot max 0.44. Sau detail: DRC 1, setup +0.062 ns, hold +0.019 ns, max_tran 20 net. Sau opt + `route_eco -fix_drc`: **DRC 0, open 0, setup +0.039 ns, hold +0.028 ns**, recovery +1.416 ns, removal +0.035 ns, max_tran 1 net (−0.002 ns), 58487 inst, wire 861048 µm. Antenna còn 6 vi phạm / 2 net clock |
 | 06 route + ECO antenna (L-37) | `logs/06_route.log1`, 1248 s. Antenna 6 → 2 → 0 (route lại, rồi 2 buffer `CLKBUFX4LVT`). **DRC 0, open 0, antenna 0, DRV 0. Setup +0.046 ns, hold +0.029 ns** ở mọi view, recovery +1.356 ns, removal +0.029 ns, 58618 inst, wire 861606.695 µm |
 | 07 finish | 75429 filler. DRC 0, connectivity + PG sạch, antenna 0, OAI32X1* 0. Setup +0.046 / hold +0.029 ns, DRV 0. 58618 std cell / 162436.662 µm², Vt SVT/LVT/HVT 23400/27707/7511. Power vectorless 11.829 mW (clock 0.722 mW). Metal density: 1055 cửa sổ < min (chưa metal fill). GDS merge 3 Vt, 22 lần `IMPOGDS-4003` (cấu trúc LVT trùng) |
+| PVS DRC + L-38/L-39 | Clock hạ xuống M3–M5, NDR `min_cut 2`, stage 06v (31 net signal tối đa M5) + opt DRV. Bản cuối: Innovus DRC/open/antenna/DRV 0, setup +0.015 ns, hold +0.007 ns, skew clk 0.169 ns, clock 0.828 mW, total 12.015 mW, 59094 std cell. PVS DRC trước fill: **14** lỗi, chỉ density (METAL1..11.D.1, OXIDE.D.1/D.2), 0 lỗi via stack |
 
 ## S4: kết quả trên netlist chốt `s4a_p3p4` (3.4 ns, PLE rcworst)
 

@@ -1,0 +1,91 @@
+#=============================================================================
+# 06v_viafix.tcl - ECO for the PVS stacked-via rule VIAk.X.3_VIAk.X.4 (L-38)
+#
+# The gpdk045 PVS deck needs >= 2 vias common to every level of a 6-metal
+# stack (M1..M6, M2..M7, M3..M8). Innovus check_drc does not know this rule.
+# After the clock was moved to Metal3..Metal5 (05_cts.tcl), 36 PVS errors
+# were left, all on signal nets (via_probe.tcl). Here:
+#   1. read the error points written by run_pvs_drc.sh (viastack_pts.txt)
+#   2. nets whose vias at a point cover >= 5 cut levels = the stacked net
+#   3. those nets: top routing layer Metal5 (hard), delete routes, route_eco
+#   4. opt_design -post_route -drv (Metal5 limit adds max_tran)
+#   5. route_eco -fix_drc until clean (max 3 passes), checks, gate
+# Repeat 06v + 07 + PVS DRC until the PVS point list is empty
+# in : results/sa_06_route.enc + pvs/drc_prefill/viastack_pts.txt
+# out: results/sa_06_route.enc (overwritten), reports/route/06v/
+#=============================================================================
+source [file join $::env(PROJ_ROOT) physical_design v2 scripts common.tcl]
+read_db $DB(route)
+apply_dont_use
+set R [file join $RPT route 06v]
+file mkdir $R
+set_db design_flow_effort extreme
+set_db route_detail_use_multi_cut_via_effort high
+set_db route_detail_fix_antenna true
+
+proc drc_count {f} {
+    set fh [open $f r]; set txt [read $fh]; close $fh
+    if {[string match "*No DRC violations were found*" $txt]} { return 0 }
+    if {[regexp {Total Violations\s*:\s*(\d+)} $txt -> n]} { return $n }
+    return -1
+}
+
+#---------------- 1-2. stacked nets at the PVS points --------------------------
+set ptsf [expr {[info exists ::env(PTS)] ? $::env(PTS) : [file join $RUN pvs drc_prefill viastack_pts.txt]}]
+set fh [open $ptsf r]; set pts [split [string trim [read $fh]] "\n"]; close $fh
+puts "VIAFIX_POINTS = [llength $pts] from $ptsf"
+set nets {}
+foreach l $pts {
+    lassign $l rule x y
+    set box [list [expr {$x-0.3}] [expr {$y-0.3}] [expr {$x+0.4}] [expr {$y+0.4}]]
+    array unset lv
+    foreach v [get_obj_in_area -areas $box -obj_type via] {
+        set n [get_db $v .net.name]
+        if {[regexp {^M(\d+)_M(\d+)} [get_db $v .via_def.name] -> top bot]} { set lv($n,$bot) 1 }
+    }
+    array unset cnt
+    foreach k [array names lv] { lassign [split $k ,] n b; incr cnt($n) }
+    foreach n [array names cnt] { if {$cnt($n) >= 5} { lappend nets $n } }
+}
+set nets [lsort -unique $nets]
+puts "VIAFIX_NETS = [llength $nets]: $nets"
+set fo [open [file join $R viafix_nets.txt] w]; puts $fo [join $nets "\n"]; close $fo
+
+#---------------- 3. limit to Metal5, reroute -----------------------------------
+foreach n $nets {
+    set_route_attributes -nets $n -top_preferred_routing_layer 5 -preferred_routing_layer_effort hard
+}
+if {$nets ne {}} {
+    delete_routes -net $nets
+    route_eco
+}
+# the Metal5 limit lengthens some nets: first 06v run left max_tran on 7 nets
+# (93 terms, -0.075 ns) in 07_finish; fix DRV here, before the DRC clean-up
+set_db opt_hold_target_slack 0.03
+opt_design -post_route -drv -report_dir [file join $R opt_drv] -report_prefix sa_06v_drv
+
+#---------------- 4. DRC clean-up + checks ---------------------------------------
+for {set i 1} {$i <= 3} {incr i} {
+    set f [file join $R drc_eco_$i.rpt]
+    check_drc -limit 100000 -out_file $f
+    set n [drc_count $f]
+    puts "DRC_ECO_PASS $i before = $n"
+    if {$n == 0} break
+    route_eco -fix_drc
+}
+check_drc -limit 100000 -out_file [file join $R drc.rpt]
+check_connectivity -type regular -out_file [file join $R connectivity.rpt]
+check_antenna -out_file [file join $R antenna.rpt]
+check_place [file join $R check_place.rpt]
+write_db $DB(route)
+time_design -post_route -expanded_views -drv_report -report_dir [file join $R timing] -report_prefix sa_06v
+time_design -post_route -hold -expanded_views -report_dir [file join $R timing] -report_prefix sa_06v
+
+set nd [drc_count [file join $R drc.rpt]]
+set fh [open [file join $R connectivity.rpt] r]; set ct [read $fh]; close $fh
+set no [expr {[string match "*Found no problems or warnings*" $ct] ? 0 : 1}]
+set fh [open [file join $R antenna.rpt] r]; set at [read $fh]; close $fh
+set na 0; regexp {Total number of process antenna violations:\s*(\d+)} $at -> na
+puts "VIAFIX_GATE drc=$nd conn_problems=$no antenna=$na"
+if {$nd != 0 || $no != 0 || $na != 0} { error "06v_viafix gate failed" }
+puts "STAGE_06v_VIAFIX_DONE"
