@@ -39,7 +39,52 @@ proc apply_dont_use {} {
         set_db $c .dont_use true
         puts "DONT_USE [get_db $c .name] = [get_db $c .dont_use]"
     }
+    # INVX6LVT: the PDK GDS has an extra Nlvt shape inside Nwell and a Plvt
+    # shape outside it (PVS NLVT.X.2 / PLVT.X.2, L-44); INVX6, INVX6HVT are clean
+    foreach c [get_db base_cells -if {.name == INVX6LVT}] {
+        set_db $c .dont_use true
+        puts "DONT_USE [get_db $c .name] = [get_db $c .dont_use]"
+    }
     apply_timing_mode
+}
+
+# LEF list of the run. VT=multi: LVT/HVT macro LEF copies from make_mvt_libs.sh
+# with FOREIGN = macro name (L-43). Used by 01_init (read_physical) and by
+# read_db -lef_files before write_stream (DBs written before L-43 keep the PDK
+# FOREIGN otherwise).
+proc lef_list {} {
+    set lefs [list $::env(LEF_TECH) $::env(LEF_MACRO)]
+    if {$::env(VT) eq "multi"} {
+        foreach v {lvt hvt} { lappend lefs [file join $::ROOT physical_design v2_libs gsclib045_${v}_macro.lef] }
+    }
+    return $lefs
+}
+
+# Vt of a cell name (gsclib045 suffix)
+proc vt_of {c} {
+    if {[string match *LVT $c]} { return LVT }
+    if {[string match *HVT $c]} { return HVT }
+    return SVT
+}
+
+# FILL1 (SVT) instances between two cells of the same non-SVT Vt, as a dict
+# LVT|HVT -> inst names. LVT/HVT cells draw Nlvt/Plvt (Nhvt/Phvt) 0.06 um
+# outside the cell edge, so such a 0.2 um gap leaves 0.08 um of implant
+# spacing (PVS N/P LVT/HVT .SP.1 >= 0.12, L-44). The cell LEF has no implant
+# shapes: Innovus does not see it.
+proc vt_fill1_gaps {} {
+    set d [dict create LVT {} HVT {}]
+    foreach f [get_db insts -if {.base_cell.name == FILL1}] {
+        lassign [lindex [get_db $f .bbox] 0] x0 y0 x1 y1
+        set yc [expr {($y0 + $y1) / 2.0}]
+        set l [get_obj_in_area -areas [list [expr {$x0-0.01}] $yc [expr {$x0-0.005}] [expr {$yc+0.005}]] -obj_type inst]
+        set r [get_obj_in_area -areas [list [expr {$x1+0.005}] $yc [expr {$x1+0.01}] [expr {$yc+0.005}]] -obj_type inst]
+        if {$l eq "" || $r eq ""} continue
+        set vl [vt_of [get_db [lindex $l 0] .base_cell.name]]
+        set vr [vt_of [get_db [lindex $r 0] .base_cell.name]]
+        if {$vl eq $vr && $vl ne "SVT"} { dict lappend d $vl [get_db $f .name] }
+    }
+    return $d
 }
 
 # OCV + CPPR from the start, flat +-5 % cell derate on every delay corner

@@ -7,15 +7,43 @@
 # Output: results/sa_07_final.enc, netlists, SDF, SPEF, GDS; reports/finish/
 #=============================================================================
 source [file join $::env(PROJ_ROOT) physical_design v2 scripts common.tcl]
-read_db $DB(route)
+# -lef_files: DBs written before L-43 carry the PDK LVT/HVT FOREIGN
+read_db $DB(route) -lef_files [lef_list]
 apply_dont_use
 set R [file join $RPT finish]
 file mkdir $R
 
 #---------------- fillers (v1 command) ----------------------------------------
 eval_legacy { addFiller -cell FILL64 FILL32 FILL16 FILL8 FILL4 FILL2 FILL1 -prefix FILLER -doDRC -fitGap -markFixed }
+# a FILL1 between two LVT (HVT) cells becomes FILL1LVT (FILL1HVT): same size,
+# no pins, the implant of both neighbours is then continuous (L-44)
+if {$::env(VT) eq "multi"} {
+    set gaps [vt_fill1_gaps]
+    foreach vt {LVT HVT} {
+        set fl [dict get $gaps $vt]
+        puts "VT_FILL1_SWAP $vt = [llength $fl]"
+        if {$fl ne {}} {
+            # addFiller -markFixed: eco_update_cell skips fixed insts (IMPOPT-3585)
+            set fi [get_db insts $fl]
+            set_db $fi .place_status placed
+            # same size: no legalisation (else IMPSP-2002 per inst at 100 % density)
+            set_db eco_refine_place false
+            # filler has no function: equivalence check refuses it (IMPOPT-3750)
+            set_db eco_check_logical_equivalence false
+            eco_update_cell -insts $fl -cells FILL1$vt
+            set_db eco_check_logical_equivalence true
+            set_db $fi .place_status fixed
+        }
+    }
+}
 check_filler -out_file [file join $R check_filler.rpt]
 puts "FILLERS = [llength [get_db insts FILLER*]]"
+set vt_gaps 0
+if {$::env(VT) eq "multi"} {
+    set gaps [vt_fill1_gaps]
+    set vt_gaps [expr {[llength [dict get $gaps LVT]] + [llength [dict get $gaps HVT]]}]
+}
+puts "VT_FILL1_GAPS_LEFT = $vt_gaps"
 
 #---------------- physical checks ---------------------------------------------
 check_drc -limit 100000 -out_file [file join $R drc.rpt]
@@ -26,6 +54,12 @@ check_place [file join $R check_place.rpt]
 check_metal_density -report [file join $R metal_density.rpt]
 set n_bad [llength [get_db insts -if {.base_cell.name == OAI32X1 || .base_cell.name == OAI32X1LVT || .base_cell.name == OAI32X1HVT}]]
 puts "OAI32X1_INSTANCES = $n_bad"
+set n_inv6 [llength [get_db insts -if {.base_cell.name == INVX6LVT}]]
+puts "INVX6LVT_INSTANCES = $n_inv6"
+# LVT/HVT cells must point to their own GDS structure (L-43)
+set n_for 0
+foreach b [get_db base_cells *VT] { if {[get_db $b .foreign_cells.name] ne [get_db $b .name]} { incr n_for } }
+puts "FOREIGN_MISMATCH = $n_for"
 
 #---------------- statistics --------------------------------------------------
 set n 0; set a 0.0; set nl 0; set nh 0; set ns 0
@@ -81,6 +115,6 @@ set nd 0; if {![string match "*No DRC violations were found*" $t]} { regexp {Tot
 set no [expr {[string match "*Found no problems or warnings*" [rd [file join $R connectivity.rpt]]] ? 0 : 1}]
 set np [expr {[string match "*Found no problems or warnings*" [rd [file join $R pg_connectivity.rpt]]] ? 0 : 1}]
 set na 0; regexp {Total number of process antenna violations:\s*(\d+)} [rd [file join $R antenna.rpt]] -> na
-puts "FINISH_GATE drc=$nd conn_problems=$no pg_problems=$np antenna=$na oai32x1=$n_bad"
-if {$nd != 0 || $no != 0 || $np != 0 || $na != 0 || $n_bad != 0} { error "07_finish gate failed" }
+puts "FINISH_GATE drc=$nd conn_problems=$no pg_problems=$np antenna=$na oai32x1=$n_bad invx6lvt=$n_inv6 foreign=$n_for vt_fill1_gaps=$vt_gaps"
+if {$nd != 0 || $no != 0 || $np != 0 || $na != 0 || $n_bad != 0 || $n_inv6 != 0 || $n_for != 0 || $vt_gaps != 0} { error "07_finish gate failed" }
 puts "STAGE_07_FINISH_DONE"

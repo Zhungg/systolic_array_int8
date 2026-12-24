@@ -131,3 +131,51 @@ RUN_TAG=p3p4_u60_mvt TAG=postfill FILL_GDS=<run>/pvs/fill/fill.gds bash physical
 ```
 
 Kết quả (`pvs/drc_postfill`, 295 s): `LAYER Metal1 ... 960769` (trước fill là 24265, chứng tỏ đã merge). **`Total DRC Results : 2`**, chỉ còn `OXIDE.D.1` và `OXIDE.D.2` (waiver: PDK không có fill oxide). `VIASTACK_POINTS 0`.
+
+## S5h-4: LVS (`run_pvs_lvs.sh`, L-42, L-43)
+
+```bash
+RUN_TAG=p3p4_u60_mvt bash physical_design/v2/pvs/run_pvs_lvs.sh
+# 1. netlist: giữ mọi module không phải .SUBCKT trong 3 CDL (v2 có phân cấp, L-42)
+cat $CDLS | awk 'toupper($1)==".SUBCKT"{print $2}' | sort -u > cdl_cells.txt
+awk 'NR==FNR{cell[$1]=1; next} /^module /{m=$2; sub(/\(.*/,"",m); keep=!(m in cell)} keep{print} /^endmodule/{keep=0}' \
+    cdl_cells.txt $D/results/sa_top_postroute_pg.v > sa_top_lvs.v
+# 2. deck: cp $GPDK/pvs/pvs_control_file . ; sed pvlLVS.rul:
+#    layout_path <gds> gdsii; layout_primary "sa_top";
+#    schematic_path gsclib045.cdl / gsclib045_lvt.cdl / gsclib045_hvt.cdl cdl; schematic_path sa_top_lvs.v verilog;
+#    schematic_primary "sa_top";
+#    lvs_delete_cell FILL1 FILL2 FILL4 FILL8 FILL16 FILL32 FILL64 FILL1LVT FILL1HVT;   (FILL1LVT/HVT: L-44)
+#    lvs_delete_cell <module rỗng: "module X ();" + "endmodule">;
+pvs -lvs -dp 4 -spice sa_top.lay.sp pvlLVS.rul
+grep -E 'Run Result|Run Summary' sa_top.lvsrpt.cls
+```
+
+| Lần | GDS | Kết quả |
+|---|---|---|
+| 1 | 07 | `LVS ABORT`: `NVN-14000 Instance master 'sa_core_...' could not be found` (netlist chỉ giữ `sa_top`) |
+| 2 | 07 | `MISMATCH`: subtype (layout toàn SVT, L-43) + 2 module `RC_CG_MOD_*` rỗng. Net 178,389 = 178,389, pin 498 = 498 |
+| 3 | 07s | **`MATCH`**, 343 s, 510,190 device, 178,389 net, 498 pin, ERC rỗng |
+| 4 | 07 sau L-44 | `MISMATCH`: `** missing inst **` `FILLER_T_0_*` (FILL1LVT/HVT chưa nằm trong `lvs_delete_cell`) |
+| 5 | 07 sau L-44 | **`MATCH`**, 318 s, 505,826 device, 176,207 net, 498 pin, ERC rỗng |
+
+Kiểm tra lớp GDS không cần tool (perl, đọc record `LAYER` 0x0D02 / `DATATYPE` 0x0E02 / `SNAME` 0x1206):
+GDS PDK `INVX1LVT: ... 26/0 27/0`; GDS 07 `INVX1LVT: SREF:INVX1` (lỗi); GDS 07s `INVX1LVT: ... 26/0:1 27/0:1`.
+
+## S5h-5: chạy lại DRC, fill, antenna, LVS trên GDS có lớp Vt (L-44)
+
+Chuỗi `chain_l44b.sh` chạy trong run dir, sau 06v + 07:
+
+```bash
+TAG=prefill bash physical_design/v2/pvs/run_pvs_drc.sh
+bash physical_design/v2/pvs/run_pvs_fill.sh
+TAG=postfill FILL_GDS=$PWD/$D/pvs/fill/fill.gds bash physical_design/v2/pvs/run_pvs_drc.sh
+bash physical_design/v2/pvs/run_pvs_ant.sh
+bash physical_design/v2/pvs/run_pvs_lvs.sh
+```
+
+| Bước | GDS 07s (trước L-44) | GDS 07 sau L-44 |
+|---|---|---|
+| DRC trước fill | 2846: SP.1 NLVT/PLVT 1000 mỗi rule (đã chạm giới hạn), NHVT/PHVT 409, X.2 N/PLVT 4, VIAk 6, density | **14**, chỉ density, `VIASTACK_POINTS 0` |
+| DRC sau fill | 2834 | **2**: `OXIDE.D.1`, `OXIDE.D.2` |
+| Antenna | 106 | 105: ANT.4.M4 59, M5 21, M6 2, M7 1, ANT.5.V3 22 (L-41) |
+| LVS | MATCH | MATCH (lần 5 ở bảng S5h-4) |

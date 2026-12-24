@@ -1,5 +1,6 @@
 #=============================================================================
-# 06v_viafix.tcl - ECO for the PVS stacked-via rule VIAk.X.3_VIAk.X.4 (L-38)
+# 06v_viafix.tcl - PVS-driven ECO: stacked-via rule VIAk.X.3_VIAk.X.4 (L-38)
+#                  and PVS process antenna ANT.* (L-41), INVX6LVT swap (L-44)
 #
 # The gpdk045 PVS deck needs >= 2 vias common to every level of a 6-metal
 # stack (M1..M6, M2..M7, M3..M8). Innovus check_drc does not know this rule.
@@ -55,14 +56,41 @@ set fo [open [file join $R viafix_nets.txt] w]; puts $fo [join $nets "\n"]; clos
 foreach n $nets {
     set_route_attributes -nets $n -top_preferred_routing_layer 5 -preferred_routing_layer_effort hard
 }
-if {$nets ne {}} {
-    delete_routes -net $nets
+# PVS antenna points (pvs/ant/ant_pts.txt, L-41): the nets owning a wire at
+# the point are rerouted without a layer limit (antenna fix needs to jump up)
+set antf [expr {[info exists ::env(ANT_PTS)] ? $::env(ANT_PTS) : [file join $RUN pvs ant ant_pts.txt]}]
+set anets {}
+if {[file exists $antf]} {
+    set fh [open $antf r]; set apts [split [string trim [read $fh]] "\n"]; close $fh
+    foreach l $apts {
+        lassign $l rule x y
+        if {$x eq ""} continue
+        set box [list [expr {$x-0.05}] [expr {$y-0.05}] [expr {$x+0.05}] [expr {$y+0.05}]]
+        foreach w [get_obj_in_area -areas $box -obj_type wire] { lappend anets [get_db $w .net.name] }
+    }
+    set anets [lsort -unique $anets]
+    puts "ANTFIX_POINTS = [llength $apts] from $antf"
+}
+puts "ANTFIX_NETS = [llength $anets]: $anets"
+set fo [open [file join $R antfix_nets.txt] w]; puts $fo [join $anets "\n"]; close $fo
+# INVX6LVT -> INVX6 (same footprint and pins; the INVX6LVT GDS fails PVS
+# NLVT.X.2 / PLVT.X.2, L-44). apply_dont_use keeps opt from using it again.
+set inv6 [get_db [get_db insts -if {.base_cell.name == INVX6LVT}] .name]
+puts "INVX6LVT_SWAP = [llength $inv6]"
+if {$inv6 ne {}} { eco_update_cell -insts $inv6 -cells INVX6 }
+set all [lsort -unique [concat $nets $anets]]
+if {$all ne {}} {
+    delete_routes -net $all
     route_eco
 }
 # the Metal5 limit lengthens some nets: first 06v run left max_tran on 7 nets
 # (93 terms, -0.075 ns) in 07_finish; fix DRV here, before the DRC clean-up
 set_db opt_hold_target_slack 0.03
 opt_design -post_route -drv -report_dir [file join $R opt_drv] -report_prefix sa_06v_drv
+# the SVT INVX6 is slower than INVX6LVT: setup/hold opt after the swap
+if {$inv6 ne {}} {
+    opt_design -post_route -setup -hold -report_dir [file join $R opt_inv6] -report_prefix sa_06v_inv6
+}
 
 #---------------- 4. DRC clean-up + checks ---------------------------------------
 for {set i 1} {$i <= 3} {incr i} {
@@ -86,6 +114,7 @@ set fh [open [file join $R connectivity.rpt] r]; set ct [read $fh]; close $fh
 set no [expr {[string match "*Found no problems or warnings*" $ct] ? 0 : 1}]
 set fh [open [file join $R antenna.rpt] r]; set at [read $fh]; close $fh
 set na 0; regexp {Total number of process antenna violations:\s*(\d+)} $at -> na
-puts "VIAFIX_GATE drc=$nd conn_problems=$no antenna=$na"
-if {$nd != 0 || $no != 0 || $na != 0} { error "06v_viafix gate failed" }
+set n_inv6 [llength [get_db insts -if {.base_cell.name == INVX6LVT}]]
+puts "VIAFIX_GATE drc=$nd conn_problems=$no antenna=$na invx6lvt=$n_inv6"
+if {$nd != 0 || $no != 0 || $na != 0 || $n_inv6 != 0} { error "06v_viafix gate failed" }
 puts "STAGE_06v_VIAFIX_DONE"

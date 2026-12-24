@@ -594,6 +594,69 @@ Thực hiện ngày 2026-12-23. Log nằm ở `~/s0_tooltest` (ngoài repo).
   - Fill chỉ có trong GDS, không có trong DB Innovus, nên timing không tính coupling của fill (người dùng đã chọn PVS fill).
   - `OXIDE.D.1/D.2` là waiver: deck của PDK không fill oxide/active (người dùng đồng ý ngày 2026-12-24).
 
+## L-42. PVS LVS: netlist v2 có phân cấp, công thức v1 chỉ giữ module `sa_top` (đã sửa)
+
+- **Hiện tượng.** Lần LVS đầu trên `p3p4_u60_mvt` (`pvs/lvs/pvs_lvs.log`, 231 s): `ERROR (NVN-14000): Instance master 'sa_core_N8_DW8_ACC_W19_OUT_W32_CFG_W434' in cell 'sa_top' could not be found.` Kết quả `Run Result : LVS ABORT`, `[ERROR] Comparison Aborted`. Phần extraction vẫn sạch.
+- **Nguyên nhân.**
+  - Công thức v1 (L-09) bỏ stub std-cell bằng cách chỉ giữ `module sa_top`. Cách này đúng với netlist v1 vì v1 phẳng.
+  - Netlist PG của v2 (`saveNetlist -phys -includePowerGround`) có phân cấp: 439 module, trong đó 181 là stub std-cell và 258 là module thiết kế (`sa_core_*`, `sa_pe_*`, `RC_CG_MOD_*`, ...).
+  - Sau khi sửa, lần chạy thứ hai báo `MISMATCH` với 2 instance `** missing inst **`: `u_core/RC_CG_HIER_INST6` (`RC_CG_MOD_6`) và `u_core/g_pp[0].u_pp/RC_CG_HIER_INST99` (`RC_CG_MOD_436_5057`). Hai module này rỗng (`module RC_CG_MOD_6 ();` rồi `endmodule`), là clock-gating Genus đã tối ưu hết, nên layout không có gì tương ứng.
+- **Cách sửa** (`physical_design/v2/pvs/run_pvs_lvs.sh`).
+  - Lấy danh sách `.SUBCKT` của 3 file CDL (1557 cell) và giữ mọi module **không** nằm trong danh sách đó.
+  - Module rỗng (`();` rồi `endmodule` ngay sau) được thêm vào `lvs_delete_cell`, giống filler.
+- **Bằng chứng.** `logs/pvs_lvs.out`: `LVS_NETLIST modules=258 lines=712568 cdl_cells=1557`, `LVS_EMPTY_MODULES RC_CG_MOD_6 RC_CG_MOD_436_5057`. Kết quả cuối xem L-43.
+
+## L-43. GDS multi-Vt: mọi cell LVT/HVT bị ghi thành vỏ trỏ tới cell SVT, mất lớp Vt (đã sửa)
+
+- **Hiện tượng.**
+  - LVS lần 2 (sau L-42, 1423 s): `Run Result : MISMATCH`, `[ERROR] Instance Subtype Mismatches`. Layout extract toàn bộ MOS thành `MP(G45P1SVT)` / `MN(G45N1SVT)` (359,333 mỗi loại), trong khi schematic có SVT 133,370, LVT 100,013 và HVT 118,820. Ví dụ `X5/X551/X0/M0 MN(G45N1SVT)` so với `u_core/RC_CG_DECLONE_HIER_INST/RC_CGIC_INST/Mmn1 MN(G45N1LVT)`.
+  - Nối dây thì đã khớp: nets 178,389 : 178,389, pins 498 : 498, 0 device unmatched.
+  - Log 07: `IMPOGDS-4003 Ignoring duplicate structure OR2X1LVT` (... `EMS-27` vượt giới hạn 20 dòng). S5 / 07 trước đây ghi nhận 22 lần cảnh báo này mà chưa giải thích được.
+- **Nguyên nhân.**
+  - Trong `gsclib045_lvt_macro.lef` và `gsclib045_hvt_macro.lef` của PDK, cả 487/487 macro đều ghi FOREIGN là tên cell SVT, ví dụ `MACRO INVX1LVT ... FOREIGN INVX1 0 0 ;`.
+  - Vì vậy `write_stream` ghi `INVX1LVT` thành một structure chỉ có `SREF INVX1`. Structure `INVX1LVT` thật trong `gsclib045_lvt.gds` (có lớp 26/27 Nlvt/Plvt) và `*HVT` (lớp 18/23 Nhvt/Phvt) bị coi là trùng tên nên bị bỏ.
+  - GDS cuối không có hình nào ở các lớp 18/23/26/27. Đo bằng parser GDS (perl): GDS PDK `INVX1LVT: ... 26/0:1 27/0:1`, còn GDS cuối `INVX1LVT: SREF:INVX1:1`.
+  - Thuộc tính `foreign_cells` của `base_cell` là read-only: `set_db` báo `IMPDBTCL-252` (probe `scripts/probes/foreign_probe.tcl`).
+- **Cách sửa.**
+  - `make_mvt_libs.sh` tạo `physical_design/v2_libs/gsclib045_{lvt,hvt}_macro.lef`: bản sao chỉ đổi FOREIGN thành đúng tên MACRO. Script kiểm tra số dòng đổi = số macro = 487 và FOREIGN ≠ MACRO = 0. PDK không bị sửa.
+  - `01_init.tcl` dùng các bản sao này cho các run sau.
+  - Run hiện tại có stage mới `07s_stream.tcl`: `read_db sa_07_final.enc -lef_files {tech, SVT, v2_libs LVT, v2_libs HVT}`, chặn nếu còn FOREIGN sai, rồi chạy lại `write_stream` y như 07. Placement, route và filler không đổi vì hình học cell 3 Vt giống nhau, chỉ khác lớp Vt. GDS cũ được giữ lại là `results/sa_top_final_l43.gds`.
+- **Bằng chứng.**
+  - `logs/07s_stream.log`: `FOREIGN_MISMATCH = 0 of 974`, 0 `IMPOGDS-4003`, 54 s.
+  - GDS mới: `18/0:21 23/0:21 26/0:109 27/0:109`, `INVX1LVT: 1/0:4 ... 26/0:1 27/0:1`.
+  - `pvs/lvs/sa_top.lvsrpt.cls` (343 s): **`Run Result : MATCH`**, `ERC Results: Empty`, `Extraction Clean`. Sau reduction: SVT 57,825/52,666, LVT 39,318/42,992, HVT 60,016/57,280 (P/N), layout = schematic, 510,190 device, 178,389 net, 498 pin.
+- **Còn phải làm.** PVS DRC (deck có rule NLVT/PLVT/NHVT/PHVT), fill và antenna trước đây chạy trên GDS cũ (không có lớp Vt), nên phải chạy lại trên GDS mới. Kết quả xem L-44.
+
+## L-44. PVS DRC trên GDS có lớp Vt: khe FILL1 giữa 2 cell cùng Vt và GDS của INVX6LVT (đã sửa)
+
+- **Hiện tượng.** PVS DRC trước fill trên GDS của 07s (L-43) báo 2846 lỗi. Trước L-43 chỉ có 14 lỗi, vì GDS cũ không có lớp Vt.
+  - `NLVT.SP.1` và `PLVT.SP.1` mỗi rule 1000 lỗi (PVS dừng đếm ở 1000), `NHVT.SP.1` và `PHVT.SP.1` mỗi rule 409.
+  - `NLVT.X.2` và `PLVT.X.2` mỗi rule 4 lỗi.
+  - Via stack: `VIAk.X.3_VIAk.X.4` 2 lỗi, `_2` 4 lỗi.
+  - Còn lại là density (METAL1..11, OXIDE).
+  - Sau fill vẫn còn 2834 lỗi.
+- **Nguyên nhân.**
+  - *SP.1.* Cell LVT/HVT vẽ Nlvt/Plvt (Nhvt/Phvt) lấn ra ngoài biên cell 0.06 µm. Khi filler `FILL1` (SVT, 1 site = 0.2 µm) nằm giữa 2 cell cùng Vt, khoảng cách implant chỉ còn 0.2 − 2 × 0.06 = 0.08 µm, trong khi rule đòi ≥ 0.12 µm.
+    - Probe `scripts/probes/vt_probe.tcl` map các điểm lỗi về cell. Lúc đó có 5687 khe như vậy (LVT 5278, HVT 409). Số HVT khớp đúng với 409 lỗi của PVS.
+    - LEF của cell không có hình implant, nên Innovus (`check_drc`, `addFiller -doDRC`) không thấy lỗi này.
+  - *X.2.* Bản thân GDS của `INVX6LVT` trong PDK có một hình Nlvt ở y 3260–3560 (nằm trong Nwell) và một hình Plvt ở y −140–160 (nằm ngoài Nwell), tính theo đơn vị 2000/µm. `INVX6` và `INVX6HVT` thì sạch. Design có 4 instance `INVX6LVT`, khớp với 4 lỗi mỗi rule.
+  - *Via stack.* Opt sau CTS và route của vòng này sinh thêm 6 điểm stack mới trên 5 net. Cùng loại lỗi với L-38.
+- **Cách sửa.**
+  - `common.tcl`: `INVX6LVT` vào `dont_use`. Proc `vt_fill1_gaps` tìm các `FILL1` có ô trái và ô phải cùng Vt khác SVT.
+  - `06v_viafix.tcl`: `eco_update_cell` đổi 4 instance `INVX6LVT` sang `INVX6` (cùng footprint và pin), rồi `opt_design -post_route -setup -hold`. Cùng stage đó sửa 6 điểm via stack theo L-38. Cổng thêm điều kiện `invx6lvt=0`.
+  - `07_finish.tcl`: sau `addFiller`, các `FILL1` ở khe LVT/HVT được đổi sang `FILL1LVT` / `FILL1HVT`. Hai cell này cùng kích thước và không có pin, implant của 2 cell hai bên nối liền qua chúng. Cổng `FINISH_GATE` thêm `vt_fill1_gaps=0`, `invx6lvt=0`, `foreign=0`.
+  - Khi chạy, cách đổi filler này hỏng 2 lần. Cổng đều chặn được nên không có GDS hỏng nào được ghi ra:
+    1. `IMPOPT-3585 Instance 'FILLER_T_1_11' is marked as fixed. eco_update_cell command will skip this instance.` Nguyên nhân là `addFiller -markFixed`, nên `eco_update_cell` bỏ qua cả 5245 filler: `vt_fill1_gaps=5663` (`logs/07_finish.log6`). Sửa: đặt `place_status placed` trước khi đổi, đổi xong đặt lại `fixed`.
+    2. `IMPOPT-3750 Cannot change cell 'FILL1' to cell 'FILL1LVT' because the two cells are not functionally equivalent` (`logs/07_finish.log7`). Thử tắt kiểm tra tương đương thì mỗi instance lại báo `IMPSP-2002 Density too high (100.0%)` vì ECO cố legalize. Sửa: `set_db eco_check_logical_equivalence false` và `set_db eco_refine_place false` trong lúc đổi. Probe `scripts/probes/fill_probe.tcl` thử 5 LVT + 5 HVT: đổi đúng cell, vẫn `fixed`, `moved=0`, 0 `**ERROR`.
+  - `run_pvs_lvs.sh`: thêm `FILL1LVT FILL1HVT` vào `lvs_delete_cell`. Lần LVS đầu sau khi đổi filler báo `MISMATCH`, `** missing inst **` ở `FILLER_T_0_*`, vì filler rỗng mới chưa được xóa như filler SVT (L-11).
+- **Bằng chứng.**
+  - `logs/06v_viafix.log3`: `INVX6LVT_SWAP = 4`, `VIAFIX_POINTS = 6`, `VIAFIX_GATE drc=0 conn_problems=0 antenna=0 invx6lvt=0`.
+  - `logs/07_finish.log8` (358 s): `VT_FILL1_SWAP LVT = 5245`, `VT_FILL1_SWAP HVT = 418`, `VT_FILL1_GAPS_LEFT = 0`, `FINISH_GATE drc=0 conn_problems=0 pg_problems=0 antenna=0 oai32x1=0 invx6lvt=0 foreign=0 vt_fill1_gaps=0`. 57977 std cell, 161576.874 µm², Vt SVT/LVT/HVT 23293/26930/7754, 76139 filler.
+  - Timing (`reports/finish/timing`): setup WNS +0.018 ns, hold WNS +0.015 ns, TNS 0, max_tran/max_cap/max_fanout 0. Power vectorless 11.926 mW.
+  - PVS DRC trước fill: 14 lỗi, chỉ density (METAL1..11.D.1, OXIDE.D.1/D.2), 0 lỗi Vt, `VIASTACK_POINTS 0`. Sau fill (`pvs/drc_postfill`): **2 lỗi, chỉ `OXIDE.D.1` / `OXIDE.D.2`**.
+  - PVS LVS (318 s): **`Run Result : MATCH`**, `ERC Results: Empty`, 505,826 device, 176,207 net, 498 pin.
+- **Còn mở.** PVS antenna vẫn còn 105 lỗi (ANT.4.M4 59, M5 21, M6 2, M7 1, ANT.5.V3 22), xem L-41. `OXIDE.D.*` là density lớp oxide, fill metal không sửa được, cần quyết định waiver.
+
 ## Các ghi nhận nhỏ khi review floorplan (đã sửa trong script, không ảnh hưởng kết quả)
 
 - `place_design` thử báo `IMPSP-9099` khi chưa nạp scan chain. Sửa bằng `read_def $SCANDEF` trước khi place, như v1 `04_place`.
@@ -618,6 +681,8 @@ Thực hiện ngày 2026-12-23. Log nằm ở `~/s0_tooltest` (ngoài repo).
 | 06 route + ECO antenna (L-37) | `logs/06_route.log1`, 1248 s. Antenna 6 → 2 → 0 (route lại, rồi 2 buffer `CLKBUFX4LVT`). **DRC 0, open 0, antenna 0, DRV 0. Setup +0.046 ns, hold +0.029 ns** ở mọi view, recovery +1.356 ns, removal +0.029 ns, 58618 inst, wire 861606.695 µm |
 | 07 finish | 75429 filler. DRC 0, connectivity + PG sạch, antenna 0, OAI32X1* 0. Setup +0.046 / hold +0.029 ns, DRV 0. 58618 std cell / 162436.662 µm², Vt SVT/LVT/HVT 23400/27707/7511. Power vectorless 11.829 mW (clock 0.722 mW). Metal density: 1055 cửa sổ < min (chưa metal fill). GDS merge 3 Vt, 22 lần `IMPOGDS-4003` (cấu trúc LVT trùng) |
 | PVS DRC + L-38/L-39 | Clock hạ xuống M3–M5, NDR `min_cut 2`, stage 06v (31 net signal tối đa M5) + opt DRV. Bản cuối: Innovus DRC/open/antenna/DRV 0, setup +0.015 ns, hold +0.007 ns, skew clk 0.169 ns, clock 0.828 mW, total 12.015 mW, 59094 std cell. PVS DRC trước fill: **14** lỗi, chỉ density (METAL1..11.D.1, OXIDE.D.1/D.2), 0 lỗi via stack |
+| PVS LVS (L-42, L-43) | Netlist PG 258 module (bỏ 181 stub), 2 module CG rỗng đưa vào `lvs_delete_cell`. GDS stream lại bằng stage 07s với LEF LVT/HVT đã sửa FOREIGN. **LVS MATCH**: 510,190 device, 178,389 net, 498 pin, ERC rỗng, 343 s |
+| PVS DRC + LVS có lớp Vt (L-44) | 06v: 4 `INVX6LVT` thành `INVX6`, 6 điểm via stack. 07: 5245 `FILL1LVT` + 418 `FILL1HVT` ở khe cùng Vt. Setup +0.018 / hold +0.015 ns, DRV 0, 11.926 mW, 57977 std cell / 161576.874 µm². PVS DRC trước fill 14 (density), **sau fill 2 (`OXIDE.D.1/D.2`)**, 0 lỗi Vt và via stack. **LVS MATCH**: 505,826 device, 176,207 net, 498 pin. Antenna PVS 105 (L-41, còn mở) |
 
 ## S4: kết quả trên netlist chốt `s4a_p3p4` (3.4 ns, PLE rcworst)
 

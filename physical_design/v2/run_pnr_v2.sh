@@ -11,6 +11,7 @@
 #   06  global / detail route + post-route opt -> results/sa_06_route.enc
 #   06v PVS stacked-via ECO (L-38) on sa_06_route.enc
 #   07  fillers, signoff checks, netlists, SDF, SPEF, GDS -> results/sa_07_final.enc
+#   07s GDS stream-out again with the FOREIGN-fixed LVT/HVT LEF (L-43)
 # Inputs : synthesis/v2_runs/<SYN_TAG>/outputs/{sa_top_v2_dft.v, sa_top_v2.scandef}
 # SDCs   : generated per run by constraints/v2/gen_sdc_v2.sh (Innovus variant,
 #          -datapath_only) into <run dir>/constraints/

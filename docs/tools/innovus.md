@@ -708,3 +708,56 @@ Bản cuối (`reports/finish`):
 | Power (vectorless) | 12.015 mW, trong đó clock 0.828 mW |
 | Std cell / filler | 59094 (163483.524 µm²) / 75746. Vt SVT/LVT/HVT 23568 / 27753 / 7773 |
 | PVS DRC trước fill | 14, chỉ density |
+
+## S5i: stream lại GDS với LEF LVT/HVT đã sửa FOREIGN (`07s_stream.tcl`, L-43)
+
+```bash
+bash physical_design/v2/make_mvt_libs.sh      # thêm v2_libs/gsclib045_{lvt,hvt}_macro.lef: FOREIGN = tên MACRO (487/487)
+RUN_TAG=p3p4_u60_mvt VT=multi bash physical_design/v2/run_pnr_v2.sh 07s
+```
+
+```tcl
+# probe (scripts/probes/foreign_probe.tcl): get_db base_cell:INVX1LVT .foreign_cells -> foreign_cell:INVX1
+# set_db ... .name -> IMPDBTCL-252 (read-only)
+read_db $DB(final) -lef_files [list $LEF_TECH $LEF_MACRO v2_libs/gsclib045_lvt_macro.lef v2_libs/gsclib045_hvt_macro.lef]
+# gate: mọi base_cell *VT có .foreign_cells.name == .name  -> FOREIGN_MISMATCH = 0 of 974
+write_stream results/sa_top_final.gds -map_file config/streamOut_gpdk045_assura_lvs.map \
+    -merge {gsclib045.gds gsclib045_lvt.gds gsclib045_hvt.gds} -mode all -unit 2000 -structure_name sa_top \
+    -report_file reports/finish/streamout_07s.rpt
+```
+
+Kết quả: 54 s, không còn `IMPOGDS-4003`. GDS cũ được giữ lại là `sa_top_final_l43.gds`. Từ nay `01_init.tcl` dùng LEF trong `v2_libs`.
+
+## S5j: sửa lỗi Vt theo PVS (L-44)
+
+```bash
+ANT_PTS=/dev/null RUN_TAG=p3p4_u60_mvt VT=multi bash physical_design/v2/run_pnr_v2.sh 06v   # vòng này không làm ECO antenna
+RUN_TAG=p3p4_u60_mvt VT=multi bash physical_design/v2/run_pnr_v2.sh 07
+```
+
+```tcl
+# common.tcl: apply_dont_use thêm INVX6LVT; proc vt_fill1_gaps -> dict LVT|HVT -> các FILL1 có 2 ô bên cùng Vt (get_obj_in_area ngay ngoài cạnh bbox)
+# 06v_viafix.tcl
+set inv6 [get_db [get_db insts -if {.base_cell.name == INVX6LVT}] .name]
+eco_update_cell -insts $inv6 -cells INVX6
+opt_design -post_route -drv ...
+opt_design -post_route -setup -hold -report_dir .../opt_inv6 -report_prefix sa_06v_inv6
+# 07_finish.tcl, sau addFiller -markFixed
+set fi [get_db insts $fl]
+set_db $fi .place_status placed                  ;# fixed -> IMPOPT-3585, eco_update_cell bỏ qua
+set_db eco_refine_place false                    ;# nếu không: IMPSP-2002 Density too high mỗi instance
+set_db eco_check_logical_equivalence false       ;# nếu không: IMPOPT-3750 FILL1 / FILL1LVT không tương đương
+eco_update_cell -insts $fl -cells FILL1$vt       ;# vt = LVT | HVT
+set_db eco_check_logical_equivalence true
+set_db $fi .place_status fixed
+# cổng: FINISH_GATE ... invx6lvt=0 foreign=0 vt_fill1_gaps=0
+```
+
+Probe kiểm cách đổi (`scripts/probes/fill_probe.tcl`, đọc `sa_07_final.enc`, không ghi DB): 5 LVT + 5 HVT, `moved=0`, `status=fixed`.
+
+| Lần | Log | Kết quả |
+|---|---|---|
+| 06v | `06v_viafix.log3`, 748 s | `INVX6LVT_SWAP = 4`, `VIAFIX_POINTS = 6`, cổng 0/0/0/0 |
+| 07 lần 1 | `07_finish.log6` | `vt_fill1_gaps=5663` (IMPOPT-3585) |
+| 07 lần 2 | `07_finish.log7` | `IMPOPT-3750` |
+| 07 lần 3 | `07_finish.log8`, 358 s | `VT_FILL1_SWAP LVT = 5245`, `HVT = 418`, `VT_FILL1_GAPS_LEFT = 0`, cổng sạch. Setup +0.018 / hold +0.015 ns, 11.926 mW |
