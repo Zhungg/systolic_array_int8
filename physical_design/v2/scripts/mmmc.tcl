@@ -15,15 +15,17 @@ if {![info exists ::env(SDC_DIR)]} {
 set sdc $::env(SDC_DIR)
 
 # VT=multi (D10): SVT + LVT + HVT at the same PVT points. Cell names differ
-# (CLKBUFX8 / CLKBUFX8LVT / CLKBUFX8HVT); the three .lib files all declare
-# library(slow_vdd1v0) / library(fast_vdd1v0).
+# (CLKBUFX8 / CLKBUFX8LVT / CLKBUFX8HVT).
 set libs_slow [list $::env(LIB_SLOW)]
 set libs_fast [list $::env(LIB_FAST)]
 if {[info exists ::env(VT)] && $::env(VT) eq "multi"} {
-    set gsc [file dirname [file dirname [file dirname $::env(LIB_SLOW)]]]
+    # renamed copies (library slow_vdd1v0_lvt, ...) from make_mvt_libs.sh:
+    # the PDK files all say library(slow_vdd1v0) and the SDC driving cell
+    # BUFX2 is lost after read_db (IMPCTE-285, L-36)
+    set mvt [file join $::env(PROJ_ROOT) physical_design v2_libs]
     foreach v {lvt hvt} {
-        lappend libs_slow [file join $gsc gsclib045_$v timing slow_vdd1v0_basicCells_$v.lib]
-        lappend libs_fast [file join $gsc gsclib045_$v timing fast_vdd1v0_basicCells_$v.lib]
+        lappend libs_slow [file join $mvt slow_vdd1v0_basicCells_$v.lib]
+        lappend libs_fast [file join $mvt fast_vdd1v0_basicCells_$v.lib]
     }
 }
 puts "MMMC_LIBS slow: $libs_slow"

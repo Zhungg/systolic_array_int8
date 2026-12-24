@@ -74,3 +74,5 @@ ccd/work/
 equivalence_checking/v2/work/
 # v2 P&R run directories (databases, logs, raw reports)
 physical_design/v2_runs/
+# LVT/HVT liberty copies with unique library names (make_mvt_libs.sh, L-36)
+physical_design/v2_libs/

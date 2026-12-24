@@ -493,6 +493,48 @@ Thực hiện ngày 2026-12-23. Log nằm ở `~/s0_tooltest` (ngoài repo).
   - Cả hai có `SKEW_GROUP clk/FUNC_MODE`, `pclk/FUNC_MODE`, `sclk/SCAN_MODE`, `spclk/SCAN_MODE` và `CLOCK_TREE clk`, `pclk`.
   - `reports/cts_A/removal.rpt`: `MET (0.004 ns) Removal Check with Pin u_csr/irq_reg/CK->RN`.
 
+## L-35. Route: DRC trên net clock do opt sau CTS dời cell, detail router không sửa (đã sửa)
+
+- **Hiện tượng.** Lần route đầu (run `p3p4_u60_mvt_l36`, `logs/06_route.log`): `check_drc` báo `Total Violations : 1081 Viols.` sau `route_detail` và `1194` sau `opt_design -post_route`. Phân loại: 592 SHORT, 367 SPACING, 209 MAR, 19 EndOfLine, 7 NSMETAL; 1173 lỗi ở Metal1. Trong 1194 lỗi có 1174 lỗi trên net clock (`CTS_*`, `rc_gclk_*`), ví dụ `SHORT: ( Metal Short ) Regular Wire of Net u_core/u_array/rc_gclk_178 & Blockage of Cell u_core/u_array/g_row[0].g_col[7].u_pe/p_q_reg[14] ( Metal1 )`. Detail router dừng ở khoảng 1050 vi phạm sau nhiều vòng (`# number of violations = 1050`).
+- **Nguyên nhân.** Lúc kết thúc CTS, route clock sạch (`05_cts.log2`: `number of violations = 0`). Sau đó opt post-CTS (useful skew) và vòng hold (thêm 1720 buffer) dời và chèn cell vào dưới dây clock đã route. `check_drc` trên từng DB đếm vi phạm "net clock chạm cell" như sau: 102 (`sa_05_cts_A`), 274 (sau 05h), 798 (sau `globalRoute`), 819 (sau `route_detail`). Detail router không sửa các net clock đã được CTS route.
+- **Cách sửa** (`06_route.tcl`).
+  - Đầu stage: `check_drc -ignore_trial_route` (chỉ kiểm dây thật, bỏ qua dây eGR của signal), rồi `route_design -clock_eco`, rồi kiểm lại. Đây là cổng kiểm: stage fail nếu DRC của clock net khác 0.
+  - Sau `opt_design -post_route -setup -hold`: chạy `route_eco -fix_drc` (v1 làm tương tự bằng `ecoRoute -fix_drc`).
+  - Cổng kiểm cuối stage: DRC = 0, open (IMPVFC-92/96) = 0, antenna = 0.
+- **Bằng chứng** (run `p3p4_u60_mvt`, `logs/06_route.log`): `CLOCK_DRC_BEFORE = 1113`, `CLOCK_DRC_AFTER = 0`. `reports/route/06c/drc.rpt`: `No DRC violations were found`. `connectivity.rpt`: `Found no problems or warnings.` (`ROUTE_GATE drc=0 opens=0`).
+
+## L-36. Multi-Vt: 3 thư viện cùng tên `slow_vdd1v0`, `set_driving_cell BUFX2` bị bỏ sau `read_db` (đã sửa)
+
+- **Hiện tượng.** Ở run multi-Vt đầu tiên (`p3p4_u60_mvt_l36`), mọi stage từ 02 trở đi đều có `**WARN: (IMPCTE-285): Could not locate cell BUFX2 in library slow_vdd1v0.` và `**WARN: (IMPCTE-290): Could not locate cell BUFX2 in any library for view SCAN_SETUP_VIEW.` (22–44 lần mỗi log). Riêng stage 01 không có. Đây chỉ là warning nên driver không bắt.
+- **Nguyên nhân.** `gsclib045`, `gsclib045_lvt` và `gsclib045_hvt` đều khai báo `library (slow_vdd1v0)` / `library (fast_vdd1v0)`. Ở stage 01, SDC được đọc khi cả 3 lib đang mở nên tìm được `BUFX2`. Từ `read_db` trở đi, tên `slow_vdd1v0` trỏ vào một lib LVT/HVT, nơi chỉ có `BUFX2LVT`/`BUFX2HVT`. `set_driving_cell -lib_cell BUFX2 -pin Y [all_inputs]` vì vậy bị bỏ ở các view báo lỗi, tức input mất ràng buộc driving cell từ stage 02 đến 06. Rủi ro tên trùng đã được nhận ra khi nạp lib, nhưng lúc đó chỉ kiểm log stage 01.
+- **Cách sửa.**
+  - Thêm `physical_design/v2/make_mvt_libs.sh`, chạy ở stage 01 khi `VT=multi`. Script đọc lib LVT/HVT trong PDK (không sửa `~/PDK`), ghi bản sao vào `physical_design/v2_libs/` (gitignored) với library đổi tên thành `slow_vdd1v0_lvt`, `fast_vdd1v0_lvt`, `slow_vdd1v0_hvt`, `fast_vdd1v0_hvt`. Script kiểm mỗi bản sao chỉ khác bản gốc đúng 2 dòng `diff` (dòng `library (...)`).
+  - `mmmc.tcl` dùng các bản sao này.
+  - `run_pnr_v2.sh` fail stage khi log có dòng `**WARN: (IMPCTE-285)` hoặc `(IMPCTE-290)`. Lần đầu grep khớp nhầm comment trong `mmmc.tcl` được log in lại (`@file 24: ... IMPCTE-285 ...`), nên grep giờ chỉ khớp dòng bắt đầu bằng `**WARN:`.
+  - Chạy lại toàn bộ multi-Vt từ 01 đến 06 vào `p3p4_u60_mvt`. Run cũ giữ ở `p3p4_u60_mvt_l36`.
+  - Số liệu multi-Vt và CTS A/B trong commit `21064b5` có lỗi này. Clock metric của A/B (skew, power, số buffer) không phụ thuộc driving cell ở input, nên quyết định chọn A vẫn giữ.
+- **Bằng chứng.** `MVT_LIB .../slow_vdd1v0_basicCells_lvt.lib (library (slow_vdd1v0_lvt) {)` cùng 3 dòng tương tự. Không có dòng `**WARN: (IMPCTE-285)` nào trong `01_init`, `04_place`, `05_cts`, `05h_hold`, `06_route` của `p3p4_u60_mvt`. Trước CTS: in2reg +0.621 ns ở run sửa và +0.714 ns ở run lỗi, nên ảnh hưởng của lỗi lên số timing là nhỏ. Dù vậy, constraint vẫn phải được áp đúng.
+
+## L-37. Route: antenna PAR ở Metal7 trên net clock, diode và route lại không sửa được (đã sửa bằng ECO buffer)
+
+- **Hiện tượng.** `run p3p4_u60_mvt`, `logs/06_route.log`: cổng cuối báo `ROUTE_GATE drc=0 opens=0 antenna=6`, kèm `Total number of process antenna violations: 6 Viols  Number of nets violated: 2.`
+  - Net `CTS_8` (pin `CTS_idc_buf_00093 (CLKBUFX2LVT) A`) và `u_core/CTS_20` (pin CK của 5 ICG `TLATNTSCAX2LVT`/`X3LVT`).
+  - Ví dụ: `LAYER Metal7: Area(30.7136) ... G.Area(0.0324) ... VIO: PAR / Ratio (947.9506 / 475.0000)`.
+  - Router báo `# 0 diode(s) added` dù đã đặt `route_design_antenna_diode_insertion true`.
+- **Nguyên nhân.**
+  - Đây là các net trunk dùng NDR `CTS_2W2S` (rộng gấp đôi) trên Metal7/Metal8, nối vào pin có gate area rất nhỏ. Mọi cỡ TLATNTSCA LVT (X2 đến X20) đều có `ANTENNAGATEAREA 0.0162` ở CK, nên chỉ cần khoảng 8 µm dây M7 2W là đã vượt `ANTENNAAREARATIO 475`.
+  - LEF Metal7 chỉ có PAR (`ANTENNAAREARATIO`) và cumulative (`ANTENNACUMDIFFAREARATIO`). Diode `ANTENNA` (`ANTENNADIFFAREA 0.3439`) chỉ giúp được rule cumulative, nên không chèn diode nào. Tăng kích thước ICG cũng không giúp vì gate area không đổi.
+  - Thử xoá route rồi `route_eco` 3 vòng (`ant_probe.tcl`): 6 → 2 → 2 → 2 vi phạm, còn lại 2 pin trên `u_core/CTS_20`.
+- **Cách sửa.** Thêm `physical_design/v2/scripts/ant_fix.tcl`, được `06_route.tcl` gọi sau `route_eco -fix_drc`:
+  1. `check_antenna`, rồi `delete_routes -net <các net trong report>` và `route_eco` để router nhảy layer.
+  2. Với mỗi pin còn vi phạm: `eco_add_repeater -pins <pin> -cells CLKBUFX4LVT -location <toạ độ pin> -name ANT_ECO_BUF_<k>`, rồi `route_eco`. Buffer cắt đoạn dây M7 dài ra khỏi gate CK.
+  3. `opt_design -post_route -drv`, `opt_design -post_route -hold`, rồi `route_eco -fix_drc`.
+  - Hai lỗi gặp khi viết script này:
+    - `-relative_distance_to_sink` báo `IMPOPT-3135 ... supported only for one-sink nets`, nên đổi sang `-location`.
+    - `-pins [list $p]` báo `IMPOPT-168: Cannot find term '{u_core/g_pp[3]...CK}'` vì `list` bọc tên có `[..]` trong ngoặc nhọn, nên đổi thành `-pins $p`.
+  - Probe trên DB cho thấy vòng ECO làm hold giảm từ +0.028 xuống +0.004 ns, nên thêm bước `-hold`.
+- **Bằng chứng.** `logs/06_route.log1`: `ANT_ECO_0 = 6`, `ANT_ECO_1 = 2`, 2 dòng `ANT_ECO_BUFFER`, `ANT_ECO_2 = 0`, `ROUTE_GATE drc=0 opens=0 antenna=0`, `STAGE_06_ROUTE_DONE`. `reports/route/06c`: `No DRC violations were found`, connectivity `Found no problems or warnings.`, max_tran 0, setup +0.046 ns, hold +0.029 ns.
+
 ## Các ghi nhận nhỏ khi review floorplan (đã sửa trong script, không ảnh hưởng kết quả)
 
 - `place_design` thử báo `IMPSP-9099` khi chưa nạp scan chain. Sửa bằng `read_def $SCANDEF` trước khi place, như v1 `04_place`.
@@ -510,9 +552,11 @@ Thực hiện ngày 2026-12-23. Log nằm ở `~/s0_tooltest` (ngoài repo).
 | 02 review | 345 row (`mx`/`r0`), không cần well tap/endcap (LEF không có), scan 9 chain/8756 bit. `place_opt_design` thử (pin L-31) sau `place_detail` (L-32): WNS −0.007 ns / TNS −0.050 ns (16 path reg2reg), in2reg +0.130, reg2out +1.058, recovery +1.272 ns, DRV 0, density 47.13%, overflow 0% / 0%, hotspot 3D 0 |
 | 03 power | Ring M11/M10 2.0/0.5/0.5 µm. Stripe M10 dọc + M11 ngang, mỗi lớp 30 cặp, 1.0 µm, pitch 20 µm. Follow-pin M1 173 rail/net, 47734 via/net. `check_drc` sạch sau từng bước (ring, M10, M11, follow-pin). `check_connectivity`: chỉ có 692 `IMPVFC-94` dangling ở 2 đầu rail tại mép core (v1: 406, về 0 ở stage 07) |
 | 04 place | Scan 9 chain/8756 bit được reorder. Path group reg2reg weight 2/effort high. Hệ số RC pre-route cap 1.133–1.140 (`report_rc_factors` so với IQuantus high, áp trước `place_opt_design`). Sau `place_detail` + 33 tie cell: `check_place` 0. Setup FUNC WNS −0.005 / TNS −0.013 ns (7 path reg2reg), in2reg +0.025 ns, hold thấp nhất +0.014 ns, recovery +1.336 ns, DRV 0, overflow 0%, hotspot 0, 57272 inst |
-| Multi-Vt (D10) | Run mới `p3p4_u60_mvt` (SVT + LVT + HVT, `VT=multi`), chạy lại 01→04 bằng cùng script. Stage 04: setup WNS **+0.003 ns**, hold −0.002 ns, recovery +1.955 ns, DRV 0, overflow 0%, 56804 inst |
-| 05 CTS A/B | Flow effort extreme, `opt_skew_ccopt extreme`, clock cell LVT, NDR 2W2S cho trunk M7/M8. A (CCOpt): skew clk 0.160 ns, insertion 0.42–0.58 ns, 56 buffer + 169 ICG, clock power 0.743 mW. B (flexible H-tree 4×4): skew 0.228 ns, insertion 0.46–0.69 ns, 73 buffer + 198 ICG, 0.899 mW. Người dùng chọn A |
-| 05h hold | A + `opt_hold_target_slack 0.03` + `opt_design -post_cts -hold`: setup WNS 0.000 / TNS 0, hold **+0.028 ns** ở mọi view, removal +0.032 ns, DRV 0, 58334 inst, `check_place` 0 |
+| Multi-Vt (D10), lần 1 | Run `p3p4_u60_mvt_l36` (SVT + LVT + HVT, `VT=multi`). Bị L-36, số liệu không dùng. A/B ở dưới đo trên run này |
+| 05 CTS A/B (run lỗi L-36) | Flow effort extreme, `opt_skew_ccopt extreme`, clock cell LVT, NDR 2W2S cho trunk M7/M8. A (CCOpt): skew clk 0.160 ns, insertion 0.42–0.58 ns, 56 buffer + 169 ICG, clock power 0.743 mW. B (flexible H-tree 4×4): skew 0.228 ns, insertion 0.46–0.69 ns, 73 buffer + 198 ICG, 0.899 mW. Người dùng chọn A |
+| Multi-Vt, lần 2 (sau L-36) | Run `p3p4_u60_mvt`, chạy lại 01→06. Stage 04: setup WNS +0.038 ns, hold −0.002 ns, 56877 inst. CTS A: setup 0.000, skew clk 0.234 ns, insertion 0.424–0.658 ns, 60 buffer + 169 ICG, Vt SVT/LVT/HVT 29335/27007/318. 05h: setup +0.001 ns, hold +0.029 ns, 57946 inst |
+| 06 route (sau L-35) | Clock ECO: DRC clock 1113 → 0. `globalRoute`: overflow 0.00% / 0.00%, hotspot max 0.44. Sau detail: DRC 1, setup +0.062 ns, hold +0.019 ns, max_tran 20 net. Sau opt + `route_eco -fix_drc`: **DRC 0, open 0, setup +0.039 ns, hold +0.028 ns**, recovery +1.416 ns, removal +0.035 ns, max_tran 1 net (−0.002 ns), 58487 inst, wire 861048 µm. Antenna còn 6 vi phạm / 2 net clock |
+| 06 route + ECO antenna (L-37) | `logs/06_route.log1`, 1248 s. Antenna 6 → 2 → 0 (route lại, rồi 2 buffer `CLKBUFX4LVT`). **DRC 0, open 0, antenna 0, DRV 0. Setup +0.046 ns, hold +0.029 ns** ở mọi view, recovery +1.356 ns, removal +0.029 ns, 58618 inst, wire 861606.695 µm |
 
 ## S4: kết quả trên netlist chốt `s4a_p3p4` (3.4 ns, PLE rcworst)
 

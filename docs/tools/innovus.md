@@ -366,7 +366,9 @@ Cap lệch khoảng 14%, nằm ngoài khoảng 0.9–1.1 mà khoá học coi là
 - WNS −5 ps ở 7 path reg2reg là pre-CTS với clock ý tưởng. Sẽ xử lý ở CTS (useful skew) và `opt_design -post_cts`.
 - Ảnh: `reports/place/place.png`, bản sao ở `docs/img/v2_place.png`.
 
-## Multi-Vt: chạy lại 01→04 thành run `p3p4_u60_mvt` (D10)
+## Multi-Vt: chạy lại 01→04 thành run `p3p4_u60_mvt` (D10). Lần 1 bị L-36, nay là `p3p4_u60_mvt_l36`
+
+> **Lưu ý (L-36):** mọi số trong mục này và mục S5e (bảng A/B, vòng hold) đo trên run lần 1, khi input mất `set_driving_cell` từ stage 02 trở đi. Số liệu đúng nằm ở mục "Multi-Vt lần 2 + S5f route" bên dưới. Log của lần 1 nằm trong `physical_design/v2_runs/p3p4_u60_mvt_l36/`.
 
 Khi chuẩn bị CTS, đọc lại các quyết định thì thấy MMMC chỉ nạp thư viện SVT, trong khi D10 chốt SVT + LVT + HVT. Ngày 2026-12-24 người dùng chọn "multi-Vt đầy đủ". Run SVT `p3p4_u60` được giữ nguyên để so sánh.
 
@@ -493,3 +495,109 @@ time_design -post_cts / -post_cts -hold (-expanded_views), removal ở simultane
 | Instance | 58334 (thêm 1720 so với A) |
 
 DB đi tiếp: `results/sa_05_cts.enc`.
+
+## Multi-Vt lần 2 + S5f route (run `p3p4_u60_mvt`, sau L-35/L-36)
+
+### Lệnh, chép nguyên văn
+
+Chạy cả chuỗi:
+
+```bash
+CTS_CFG=A CTS_PICK=A RUN_TAG=p3p4_u60_mvt VT=multi bash physical_design/v2/run_pnr_v2.sh <01|02|03|04|05|05h|06>
+```
+
+Khi `VT=multi`, stage 01 gọi `bash physical_design/v2/make_mvt_libs.sh`. Script này dùng `sed "s/^library (slow_vdd1v0) {/library (slow_vdd1v0_lvt) {/"` (tương tự cho fast và hvt) để ghi ra `physical_design/v2_libs/`, rồi kiểm `diff` chỉ có 2 dòng khác nhau.
+
+Trước khi viết `06_route.tcl` đã kiểm cú pháp bằng `help` (`logs/help06.tcl`):
+
+- Stylus 23.11 **không có** `route_global` (`No help entry`).
+- Có `route_global_detail`, `route_detail` và `route_design -clock_eco`.
+- Lệnh legacy `globalRoute` dùng được qua `eval_legacy`.
+- `check_drc -ignore_trial_route` có; `route_eco -fix_drc` tương đương `ecoRoute -fix_drc`.
+
+```tcl
+read_db results/sa_05_cts.enc ; apply_dont_use
+set_db design_flow_effort extreme
+set_db route_design_with_timing_driven true ; set_db route_design_with_si_driven true
+set_db route_detail_use_multi_cut_via_effort medium ; set_db route_detail_fix_antenna true
+set_db route_design_antenna_diode_insertion true ; set_db route_design_antenna_cell_name ANTENNA
+set_db opt_hold_target_slack 0.03
+# 06a0 clock nets (L-35)
+check_drc -ignore_trial_route -limit 100000 -out_file reports/route/06a0/drc_clock_before.rpt
+route_design -clock_eco
+check_drc -ignore_trial_route -limit 100000 -out_file reports/route/06a0/drc_clock_after.rpt   ;# cổng = 0
+# 06a global
+eval_legacy {globalRoute}
+report_congestion -overflow ; report_congestion -3d -hotspot ; write_db results/sa_06a_groute.enc
+# 06b detail
+route_detail ; write_db results/sa_06b_droute.enc
+check_drc -limit 100000 ; check_connectivity -type regular ; check_antenna ; report_route -summary ; report_route -multi_cut
+set_db extract_rc_engine post_route
+time_design -post_route -expanded_views ... ; time_design -post_route -hold -expanded_views ...
+# 06c opt
+opt_design -post_route -setup -hold -report_dir reports/route/06c/opt -report_prefix sa_route_opt
+route_eco -fix_drc
+check_place ; write_db results/sa_06_route.enc
+(lặp lại các check ở 06b) ; report_timing -check_type recovery
+set_db timing_enable_simultaneous_setup_hold_mode true ; report_timing -check_type removal
+# cổng: drc = 0, open (IMPVFC-92/96) = 0, antenna = 0
+```
+
+### Kết quả các stage (lần 2)
+
+| Stage | Kết quả |
+|---|---|
+| 01 / 02 / 03 | 100 s / 50 s / 46 s. Không có `**WARN: (IMPCTE-285)` |
+| 04 place (652 s) | Setup WNS +0.038 ns / TNS 0. Hold −0.002 / −0.009 ns. `check_place` 812, về 0 sau `place_detail`. 56877 inst |
+| 05 CTS A (713 s) | Setup 0.000 / 0. Hold −0.002 / −0.007 ns (16 path). Skew clk 0.234 ns, insertion 0.424–0.658 ns. pclk: skew 0.129 ns, insertion 0.407–0.536 ns. 60 buffer + 169 ICG, 1409.724 µm². Vt SVT/LVT/HVT 29335/27007/318. 56660 inst |
+| 05h hold (268 s) | Setup +0.001 ns / 0. Hold **+0.029 ns**, 0 path vi phạm. `check_place` 0. 57946 inst |
+
+### S5f route (`logs/06_route.log`, 788 s)
+
+| Pha | Kết quả |
+|---|---|
+| 06a0 clock ECO | `CLOCK_DRC_BEFORE = 1113`, `CLOCK_DRC_AFTER = 0` |
+| 06a global | `Overflow after GR: 0.00% H + 0.00% V`. eGR usage 5.3% H / 7.3% V (4.245e5 / 5.539e5 µm). Hotspot max 0.44, total 10.22 (Metal1) |
+| 06b detail | DRC 1, connectivity sạch, antenna 6 vi phạm / 2 net. Wire 849793.660 µm. Setup +0.062 ns, hold +0.019 ns, max_tran 20 net (86 term, worst −0.043 ns) |
+| 06c opt + `route_eco -fix_drc` | **DRC 0** (`No DRC violations were found`), **connectivity sạch**, antenna 6 vi phạm / 2 net. Wire 861047.750 µm. Setup **+0.039 ns** / TNS 0 (in2reg +0.473, reg2out +0.971, reg2cgate +0.998 ns). Hold **+0.028 ns** / 0. max_tran 1 net (4 term, −0.002 ns). Recovery +1.416 ns, removal +0.035 ns. 58487 inst |
+| Multi-cut via (06c) | Via1 71.8%, Via2 84.8%, Via3 84.4% |
+
+Cổng cuối báo `ROUTE_GATE drc=0 opens=0 antenna=6`, nên stage bị đánh fail. DB `results/sa_06_route.enc` đã được ghi trước cổng.
+
+### Antenna còn lại sau lần chạy đầu của 06 (`logs/06_route.log`), dẫn tới L-37
+
+- Net `CTS_8` (pin `CTS_idc_buf_00093/A`, CLKBUFX2LVT) và `u_core/CTS_20` (pin CK của 5 ICG TLATNTSCAX2/X3LVT). Vi phạm PAR ở Metal7: tỉ lệ 718–1131, giới hạn `ANTENNAAREARATIO 475`.
+- `route_design_antenna_diode_insertion` báo `0 diode(s) added`. LEF Metal7 chỉ có `ANTENNAAREARATIO` (PAR) và `ANTENNACUMDIFFAREARATIO` (cumulative). Diode `ANTENNA` (`ANTENNADIFFAREA 0.3439`) chỉ giúp được rule cumulative.
+- Mọi cỡ TLATNTSCA (X2 đến X20 LVT) đều có `ANTENNAGATEAREA 0.0162` ở CK, nên tăng kích thước cell không giúp.
+- Thử `ant_probe.tcl` trên `sa_06_route.enc`: `delete_routes -net {CTS_8 u_core/CTS_20}`, rồi `route_eco`, rồi `check_antenna`, lặp 3 vòng. Kết quả lần lượt 6 → 2 → 2 → 2 vi phạm (còn `u_core/CTS_20`), DRC vẫn 0, connectivity sạch.
+
+### ECO antenna (`ant_fix.tcl`, L-37) và kết quả cuối của 06 (`logs/06_route.log1`, 1248 s)
+
+`06_route.tcl` gọi `ant_fix.tcl` ngay sau `route_eco -fix_drc`:
+
+```tcl
+check_antenna -out_file reports/route/antenna_eco/antenna_0.rpt
+delete_routes -net <các net trong antenna_0.rpt> ; route_eco
+check_antenna -out_file reports/route/antenna_eco/antenna_1.rpt
+# với mỗi "PIN: <inst> (<cell>) <term>" còn trong antenna_1.rpt:
+eco_add_repeater -pins <inst>/<term> -cells CLKBUFX4LVT -location <pin .location> -name ANT_ECO_BUF_<k>
+route_eco
+check_antenna -out_file reports/route/antenna_eco/antenna_2.rpt
+opt_design -post_route -drv  -report_dir reports/route/antenna_eco/opt_drv  -report_prefix sa_drv
+opt_design -post_route -hold -report_dir reports/route/antenna_eco/opt_hold -report_prefix sa_hold
+route_eco -fix_drc
+```
+
+Probe trên DB trước khi đưa vào script: `ant_probe.tcl`, log `logs/ant_probe*.log*`, report `reports/route/probe*`.
+
+| Mục (06c cuối) | Kết quả |
+|---|---|
+| Antenna | 6, sau route lại còn 2, sau 2 buffer còn **0** |
+| DRC / connectivity | **No DRC violations were found** / **Found no problems or warnings.** |
+| Setup FUNC WNS / TNS | **+0.046 ns / 0** (in2reg +0.473, reg2out +0.971, reg2cgate +0.998, in2out +0.930 ns) |
+| Hold WNS / TNS, mọi view | **+0.029 ns / 0** |
+| DRV | max_cap 0, max_tran 0 |
+| Recovery / removal | +1.356 / +0.029 ns |
+| Instance / wire | 58618 / 861606.695 µm |
+
+Run dir report của lần chạy đầu: `reports/route_run1/`. DB cuối: `results/sa_06_route.enc`.

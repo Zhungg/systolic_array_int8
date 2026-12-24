@@ -7,6 +7,8 @@
 #   02  floorplan + pins                    -> results/sa_02_floorplan.enc
 #   03  power grid (ring, M10/M11 stripes, follow-pins) -> results/sa_03_power.enc
 #   04  place_opt_design + legalise + ties -> results/sa_04_place.enc
+#   05  CTS (CTS_CFG=A|B) -> results/sa_05_cts_<CFG>.enc ; 05h pick + hold -> sa_05_cts.enc
+#   06  global / detail route + post-route opt -> results/sa_06_route.enc
 # Inputs : synthesis/v2_runs/<SYN_TAG>/outputs/{sa_top_v2_dft.v, sa_top_v2.scandef}
 # SDCs   : generated per run by constraints/v2/gen_sdc_v2.sh (Innovus variant,
 #          -datapath_only) into <run dir>/constraints/
@@ -49,6 +51,8 @@ run_stage() {
     name=$(basename "$f" .tcl)
     if [ "$n" = 01 ]; then
         SDC_TOOL=innovus bash "$PROJ_ROOT/constraints/v2/gen_sdc_v2.sh" "$SDC_DIR" || exit 4
+        # LVT/HVT liberty copies with unique library names (L-36)
+        if [ "$VT" = multi ]; then bash "$V2/make_mvt_libs.sh" || exit 4; fi
     fi
     echo "=== $(date +%H:%M:%S) start $name"
     SECONDS=0
@@ -62,6 +66,12 @@ run_stage() {
     # any **ERROR in the log fails the stage
     if grep -q '^\*\*ERROR' "$log"; then
         echo "*** $name has errors in $PD_RUN_DIR/$log:"; grep '^\*\*ERROR' "$log" | sort | uniq -c | head; exit 3
+    fi
+    # a library cell named in the SDC/setup that cannot be found is only a
+    # warning, but it silently drops the constraint (L-36)
+    # (only the message lines: the scripts' own comments are echoed in the log)
+    if grep -qE '^\*\*WARN: \(IMPCTE-(285|290)\)' "$log"; then
+        echo "*** $name: library cell not found in $PD_RUN_DIR/$log:"; grep -E '^\*\*WARN: \(IMPCTE-(285|290)\)' "$log" | sort | uniq -c | head; exit 3
     fi
     echo "$name $SECONDS" >> logs/stage_runtime.txt
     echo "=== log: $PD_RUN_DIR/$log"
