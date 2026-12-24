@@ -1,7 +1,7 @@
 #!/bin/bash
 #=============================================================================
 # run_pnr_v2.sh - Innovus batch flow for sa_top v2, one stage per call
-#   RUN_TAG=p3p4_u60 [SYN_TAG=s4a_p3p4] [CLK_PERIOD=3.4] [UTIL=0.60] \
+#   RUN_TAG=p3p4_u60 [SYN_TAG=s4a_p3p4] [CLK_PERIOD=3.4] [UTIL=0.60] [VT=svt|multi] \
 #       bash physical_design/v2/run_pnr_v2.sh 01|02|...
 #   01  import (scan netlist + MMMC + LEF)  -> results/sa_01_init.enc
 #   02  floorplan + pins                    -> results/sa_02_floorplan.enc
@@ -28,12 +28,15 @@ export CLK_PERIOD=$V2_CLK_PERIOD
 export PCLK_PERIOD=${PCLK_PERIOD:-10.0}
 export UTIL=${UTIL:-0.60}
 export MMMC=multi
+# threshold-voltage libraries: svt (gsclib045 only, run p3p4_u60) or multi
+# (+ gsclib045_lvt + gsclib045_hvt, decision D10, agreed 2026-12-24)
+export VT=${VT:-svt}
 export SYN_RUN_DIR=$PROJ_ROOT/synthesis/v2_runs/$SYN_TAG
 export PD_RUN_DIR=$PROJ_ROOT/physical_design/v2_runs/$RUN_TAG
 export SDC_DIR=$PD_RUN_DIR/constraints
 [ -f "$SYN_RUN_DIR/outputs/sa_top_v2_dft.v" ] || { echo "netlist not found in $SYN_RUN_DIR/outputs"; exit 1; }
 mkdir -p "$PD_RUN_DIR"/{logs,results,reports} && cd "$PD_RUN_DIR" || exit 1
-echo "=== run dir $PD_RUN_DIR  (period $CLK_PERIOD ns, pclk $PCLK_PERIOD ns, util $UTIL, syn $SYN_TAG)"
+echo "=== run dir $PD_RUN_DIR  (period $CLK_PERIOD ns, pclk $PCLK_PERIOD ns, util $UTIL, syn $SYN_TAG, vt $VT)"
 
 # the netlist must come from a synthesis run at the same period
 syn_p=$(sed -n 's/^# CLK_PERIOD=\([0-9.]*\) .*/\1/p' "$SYN_RUN_DIR/sa_top_v2_func.sdc" | head -1)

@@ -365,3 +365,131 @@ Cap lệch khoảng 14%, nằm ngoài khoảng 0.9–1.1 mà khoá học coi là
 - Warning: `IMPEXT-1392` (19 lần hiện) xuất phát từ bước extraction IQuantus của `report_rc_factors` trên dây eGR (`No physical connectivity found between terminal wire segment`). eGR không DRC/LVS clean (ch07) nên đây là điều dự kiến. `IMPOPT-7330`: fanout của `scan_en` và `rst_core_n` vượt `delaycal_use_default_delay_limit 1000`.
 - WNS −5 ps ở 7 path reg2reg là pre-CTS với clock ý tưởng. Sẽ xử lý ở CTS (useful skew) và `opt_design -post_cts`.
 - Ảnh: `reports/place/place.png`, bản sao ở `docs/img/v2_place.png`.
+
+## Multi-Vt: chạy lại 01→04 thành run `p3p4_u60_mvt` (D10)
+
+Khi chuẩn bị CTS, đọc lại các quyết định thì thấy MMMC chỉ nạp thư viện SVT, trong khi D10 chốt SVT + LVT + HVT. Ngày 2026-12-24 người dùng chọn "multi-Vt đầy đủ". Run SVT `p3p4_u60` được giữ nguyên để so sánh.
+
+- Thư viện: `gsclib045_lvt` và `gsclib045_hvt`, mỗi bộ 487 cell. Tên cell có hậu tố riêng (`CLKBUFX8LVT`, `CLKBUFX8HVT`), dùng chung `SITE CoreSite`, có đủ LEF, lib, GDS, CDL và Verilog. Cả 3 file `.lib` đều khai báo `library (slow_vdd1v0)`, nhưng Innovus vẫn nạp chung được, 0 error.
+- Script:
+  - `run_pnr_v2.sh` thêm `VT=svt|multi` (mặc định `svt`).
+  - `mmmc.tcl` thêm 2 lib vào `LIB_SLOW`/`LIB_FAST` khi `VT=multi` (dòng `MMMC_LIBS` trong log).
+  - `01_init.tcl` thêm 2 LEF macro (dòng `LEFS`).
+  - `common.tcl`: `apply_dont_use` áp cho `OAI32X1`, `OAI32X1LVT` và `OAI32X1HVT`.
+- Chạy: `RUN_TAG=p3p4_u60_mvt VT=multi bash physical_design/v2/run_pnr_v2.sh 01 02 03 04`. Dùng cùng script và cùng hệ số RC với run SVT.
+
+| Mục (stage 04) | SVT `p3p4_u60` | Multi-Vt `p3p4_u60_mvt` |
+|---|---|---|
+| Setup FUNC WNS / TNS | −0.005 / −0.013 ns | **+0.003 / 0** |
+| in2reg | +0.025 ns | +0.714 ns |
+| Hold thấp nhất | +0.014 ns | −0.002 ns (TNS −0.006) |
+| Recovery | +1.336 ns | +1.955 ns |
+| `check_place` sau place_opt / cuối | 1864 / 0 | 734 / 0 |
+| Instance | 57272 | 56804 |
+| eGR usage H / V, overflow | 5.1% / 7.1%, 0 | 5.0% / 7.0%, 0 |
+| `report_rc_factors` kiểm lại | cap 1.139/1.133 | cap 1.140/1.133, res 1.015–1.024 |
+
+Stage 03 multi-Vt: `PG_DRC_*` = clean ở cả 4 bước. Runtime các stage: 01 89 s, 02 63 s, 03 62 s, 04 861 s.
+
+## S5e: CTS (`05_cts.tcl`, `05h_hold.tcl`)
+
+Kế hoạch đã chốt ngày 2026-12-24, đối chiếu skill `cts` (RAK CCOpt) và `innovus-block` ch11:
+
+- So sánh 2 cấu hình: A là CCOpt mặc định, B là hybrid flexible H-tree + CCOpt.
+- Từ stage này trở đi: `design_flow_effort extreme` và `opt_skew_ccopt extreme` (D11).
+- Clock cell dùng LVT.
+- Chọn A, rồi chạy thêm một vòng hold.
+
+### Lệnh, chép nguyên văn
+
+Trước khi viết script đã kiểm cú pháp bằng `help` (`logs/help05.tcl`). Các lệnh và attribute dưới đây đều có trong 23.11.
+
+```tcl
+read_db results/sa_04_place.enc ; apply_dont_use
+set_db design_flow_effort extreme ; set_db opt_skew_ccopt extreme
+create_route_rule -name CTS_2W2S -width_multiplier {Metal5:Metal8 2} -spacing_multiplier {Metal5:Metal8 2}
+create_route_type -name cts_trunk -route_rule CTS_2W2S -top_preferred_layer Metal8 -bottom_preferred_layer Metal7 -preferred_routing_layer_effort high
+create_route_type -name cts_leaf -top_preferred_layer Metal6 -bottom_preferred_layer Metal5 -preferred_routing_layer_effort high
+set_db cts_route_type_trunk cts_trunk ; set_db cts_route_type_top cts_trunk ; set_db cts_route_type_leaf cts_leaf
+set_db cts_buffer_cells       {CLKBUFX2LVT CLKBUFX3LVT CLKBUFX4LVT CLKBUFX6LVT CLKBUFX8LVT CLKBUFX12LVT CLKBUFX16LVT CLKBUFX20LVT}
+set_db cts_inverter_cells     {CLKINVX1LVT CLKINVX2LVT CLKINVX3LVT CLKINVX4LVT CLKINVX6LVT CLKINVX8LVT CLKINVX12LVT CLKINVX16LVT CLKINVX20LVT}
+set_db cts_clock_gating_cells {TLATNTSCAX2LVT TLATNTSCAX3LVT TLATNTSCAX4LVT TLATNTSCAX6LVT TLATNTSCAX8LVT TLATNTSCAX12LVT TLATNTSCAX16LVT TLATNTSCAX20LVT}
+set_db cts_target_max_transition_time 0.15
+check_design -type cts -out_file reports/cts_<CFG>/check_design_cts.rpt
+create_clock_tree_spec -out_file reports/cts_<CFG>/clock_tree.spec
+source reports/cts_<CFG>/clock_tree.spec                 ;# L-34
+# chỉ có ở B:
+create_flexible_htree -name htree_clk -source [get_db ports clk] -sink_grid {4 4} \
+    -sink_grid_box {6.0 6.08 596.6 596.03} -sink_grid_sink_area {40 40} -sink_instance_prefix HTREE_TAP \
+    -trunk_cell CLKBUFX20LVT -final_cell CLKBUFX16LVT -image_directory reports/cts_B/htree_pics
+synthesize_flexible_htrees
+# cả hai cấu hình:
+clock_opt_design -check_cts_config
+clock_opt_design -report_dir reports/cts_<CFG>/clock_opt -report_prefix sa_cts
+opt_design -post_cts -hold -report_dir reports/cts_<CFG>/opt_hold -report_prefix sa_cts_hold
+write_db results/sa_05_cts_<CFG>.enc
+report_clock_trees -summary -out_file ... ; report_clock_trees -out_file ... ; report_skew_groups -out_file ...
+check_place ... ; time_design -post_cts -expanded_views ... ; time_design -post_cts -hold -expanded_views ...
+set_db timing_enable_simultaneous_setup_hold_mode true ; report_timing -check_type removal -max_paths 3   ;# L-34
+```
+
+Lệnh chạy: `CTS_CFG=A|B RUN_TAG=p3p4_u60_mvt VT=multi bash physical_design/v2/run_pnr_v2.sh 05`.
+
+Power so sánh (`cts_power.tcl`): `read_db results/sa_05_cts_<CFG>.enc`, `report_power -out_file`, `report_power -clock_network all -out_file`. Đây là power vectorless, đơn vị `Power Units = 1mW`.
+
+Vòng hold (`05h_hold.tcl`, chạy bằng `CTS_PICK=A ... run_pnr_v2.sh 05h`):
+
+```tcl
+read_db results/sa_05_cts_A.enc ; apply_dont_use
+set_db design_flow_effort extreme ; set_db opt_hold_target_slack 0.03
+opt_design -post_cts -hold -report_dir reports/cts_hold/opt_hold -report_prefix sa_hold
+check_place reports/cts_hold/check_place.rpt          ;# cổng: lỗi nếu còn vi phạm
+write_db results/sa_05_cts.enc
+time_design -post_cts / -post_cts -hold (-expanded_views), removal ở simultaneous mode
+```
+
+### Spec
+
+`create_clock_tree_spec` tạo 2 clock tree (`clk`, `pclk`) và 4 skew group:
+
+- `clk/FUNC_MODE`: 8139 sink.
+- `pclk/FUNC_MODE`: 617 sink.
+- `sclk/SCAN_MODE` và `spclk/SCAN_MODE`: dùng cùng port với hai skew group trên.
+
+### Kết quả A và B (`logs/05_cts.log2` cho A, `logs/05_cts.log3` cho B)
+
+| Mục | A: CCOpt mặc định | B: flexible H-tree 4×4 + CCOpt |
+|---|---|---|
+| Setup FUNC WNS / TNS | −0.001 / −0.001 ns (1 path) | +0.002 / 0 |
+| Hold WNS / TNS, mọi view | −0.001 / −0.019 ns (36 path) | −0.001 / −0.007 ns (23 path) |
+| FUNC_HOLD_SS_RCB | +0.164 ns | +0.140 ns |
+| Recovery / removal | +1.859 / +0.004 ns | +1.637 / +0.007 ns |
+| Insertion clk, DC_SS_RCW setup.late (min/max/avg) | 0.420 / 0.580 / 0.520 ns | 0.456 / 0.685 / 0.588 ns |
+| Skew clk (target tự tính *0.096 ns, chưa đạt) | 0.160 ns | 0.228 ns |
+| Insertion / skew pclk | 0.362–0.476 / 0.114 ns | 0.406–0.529 / 0.124 ns |
+| Skew clk, DC_FF_RCB hold.early | 0.043 ns | 0.063 ns |
+| Buffer clock / ICG / tổng cell clock | 56 / 169 / 225 | 73 / 198 / 271 |
+| Diện tích / cap clock | 1407.672 µm² / 0.098 pF | 1611.162 µm² / 0.093 pF |
+| Transition (target 0.15) | trunk max 0.154 (1 net vượt), leaf max 0.149 | top 0.068, trunk 0.147, leaf max 0.151 |
+| Clock power `clk` + `pclk` | **0.743 mW** (0.729 + 0.015) | 0.899 mW (0.885 + 0.014) |
+| Total power (vectorless) | 12.42 mW | 12.62 mW |
+| Tỉ lệ Vt SVT / LVT / HVT | 29117 / 26940 / 557 | 29181 / 27042 / 484 |
+| Instance / runtime | 56614 / 760 s | 56707 / 744 s |
+
+- Người dùng chọn **A**:
+  - Clock power thấp hơn 17%; insertion, skew, số buffer và diện tích đều nhỏ hơn.
+  - B chỉ hơn khoảng 3 ps setup và 12 ps hold TNS.
+- Với block 600 µm, H-tree không mang lại lợi ích về OCV. Ở B, CTS clone thêm 29 ICG.
+
+### Sau vòng hold (`logs/05h_hold.log`, 350 s)
+
+| Mục | Kết quả |
+|---|---|
+| Setup FUNC WNS / TNS | **0.000 / 0**, 0 path vi phạm (in2reg +0.414, reg2out +1.245, reg2cgate +1.114 ns) |
+| Hold WNS / TNS, mọi view | **+0.028 ns / 0**, 0 path vi phạm (target 0.03) |
+| Removal | +0.032 ns (`u_csr/irq_reg/RN`) |
+| DRV | 0 |
+| `check_place` | 0 |
+| Instance | 58334 (thêm 1720 so với A) |
+
+DB đi tiếp: `results/sa_05_cts.enc`.

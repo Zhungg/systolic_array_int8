@@ -476,6 +476,23 @@ Thực hiện ngày 2026-12-23. Log nằm ở `~/s0_tooltest` (ngoài repo).
   - Script cũng bỏ `get_db scan_chains`, vì lệnh này trả về 0 dù `trace_scan` báo 9 chain; số chain lấy từ `trace_scan`.
 - **Bằng chứng.** Lần chạy 2 (`logs/04_place.log1`): `stage04 rc=0`, `STAGE_04_PLACE_DONE`, không có `**ERROR`, `results/sa_04_place.enc` đã được ghi.
 
+## L-34. CTS: spec ghi ra file nhưng không được nạp, và removal không báo được sau `time_design -hold` (đã sửa)
+
+- **Hiện tượng.**
+  - Cấu hình B (`logs/05_cts.log1`) báo `**ERROR: (IMPCCOPT-2004): Cannot run 'create_flexible_htree ...' as no clock trees are defined.` Ngay trước đó `create_clock_tree_spec -out_file reports/cts_B/clock_tree.spec` báo `Wrote: ...clock_tree.spec`. Các dòng `SKEW_GROUP` / `CLOCK_TREE` của script đều rỗng.
+  - Cấu hình A (`logs/05_cts.log`) chạy xong CTS và opt, nhưng `report_timing -check_type removal` báo `**ERROR: (TCLCMD-1045): 'removal' checks can only be reported in 'hold' analysis mode, or simultaneous setup/hold analysis mode.`, dù đã đặt ngay sau `time_design -post_cts -hold`.
+- **Nguyên nhân.**
+  - Khi có `-out_file`, `create_clock_tree_spec` chỉ ghi file, không tạo clock tree hay skew group trong DB. RAK CCOpt ch02 có bước `source ccopt.spec` sau đó. Ở A lỗi không lộ ra vì `clock_opt_design` tự tạo spec khi chưa có.
+  - `time_design -hold` không để session ở hold mode sau khi chạy xong.
+- **Cách sửa.**
+  - Trong `05_cts.tcl`, thêm `source reports/cts_<CFG>/clock_tree.spec` ngay sau `create_clock_tree_spec`.
+  - Ở cuối script, chỉ để report, chạy `set_db timing_enable_simultaneous_setup_hold_mode true` trước `report_timing -check_type removal`. Đây chính là attribute mà thông báo `TCLCMD-1130` gợi ý.
+  - Chạy lại cả A và B; report của lần 1 lưu ở `reports/cts_A_run1`.
+- **Bằng chứng.**
+  - `logs/05_cts.log2` (A) và `logs/05_cts.log3` (B) đều có `STAGE_05_CTS_DONE` và 0 `**ERROR`.
+  - Cả hai có `SKEW_GROUP clk/FUNC_MODE`, `pclk/FUNC_MODE`, `sclk/SCAN_MODE`, `spclk/SCAN_MODE` và `CLOCK_TREE clk`, `pclk`.
+  - `reports/cts_A/removal.rpt`: `MET (0.004 ns) Removal Check with Pin u_csr/irq_reg/CK->RN`.
+
 ## Các ghi nhận nhỏ khi review floorplan (đã sửa trong script, không ảnh hưởng kết quả)
 
 - `place_design` thử báo `IMPSP-9099` khi chưa nạp scan chain. Sửa bằng `read_def $SCANDEF` trước khi place, như v1 `04_place`.
@@ -493,6 +510,9 @@ Thực hiện ngày 2026-12-23. Log nằm ở `~/s0_tooltest` (ngoài repo).
 | 02 review | 345 row (`mx`/`r0`), không cần well tap/endcap (LEF không có), scan 9 chain/8756 bit. `place_opt_design` thử (pin L-31) sau `place_detail` (L-32): WNS −0.007 ns / TNS −0.050 ns (16 path reg2reg), in2reg +0.130, reg2out +1.058, recovery +1.272 ns, DRV 0, density 47.13%, overflow 0% / 0%, hotspot 3D 0 |
 | 03 power | Ring M11/M10 2.0/0.5/0.5 µm. Stripe M10 dọc + M11 ngang, mỗi lớp 30 cặp, 1.0 µm, pitch 20 µm. Follow-pin M1 173 rail/net, 47734 via/net. `check_drc` sạch sau từng bước (ring, M10, M11, follow-pin). `check_connectivity`: chỉ có 692 `IMPVFC-94` dangling ở 2 đầu rail tại mép core (v1: 406, về 0 ở stage 07) |
 | 04 place | Scan 9 chain/8756 bit được reorder. Path group reg2reg weight 2/effort high. Hệ số RC pre-route cap 1.133–1.140 (`report_rc_factors` so với IQuantus high, áp trước `place_opt_design`). Sau `place_detail` + 33 tie cell: `check_place` 0. Setup FUNC WNS −0.005 / TNS −0.013 ns (7 path reg2reg), in2reg +0.025 ns, hold thấp nhất +0.014 ns, recovery +1.336 ns, DRV 0, overflow 0%, hotspot 0, 57272 inst |
+| Multi-Vt (D10) | Run mới `p3p4_u60_mvt` (SVT + LVT + HVT, `VT=multi`), chạy lại 01→04 bằng cùng script. Stage 04: setup WNS **+0.003 ns**, hold −0.002 ns, recovery +1.955 ns, DRV 0, overflow 0%, 56804 inst |
+| 05 CTS A/B | Flow effort extreme, `opt_skew_ccopt extreme`, clock cell LVT, NDR 2W2S cho trunk M7/M8. A (CCOpt): skew clk 0.160 ns, insertion 0.42–0.58 ns, 56 buffer + 169 ICG, clock power 0.743 mW. B (flexible H-tree 4×4): skew 0.228 ns, insertion 0.46–0.69 ns, 73 buffer + 198 ICG, 0.899 mW. Người dùng chọn A |
+| 05h hold | A + `opt_hold_target_slack 0.03` + `opt_design -post_cts -hold`: setup WNS 0.000 / TNS 0, hold **+0.028 ns** ở mọi view, removal +0.032 ns, DRV 0, 58334 inst, `check_place` 0 |
 
 ## S4: kết quả trên netlist chốt `s4a_p3p4` (3.4 ns, PLE rcworst)
 

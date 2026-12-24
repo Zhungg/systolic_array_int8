@@ -7,7 +7,13 @@ source [file join $::env(PROJ_ROOT) physical_design v2 scripts common.tcl]
 set_db init_power_nets  {VDD}
 set_db init_ground_nets {VSS}
 read_mmmc [file join $V2 scripts mmmc.tcl]
-read_physical -lef [list $::env(LEF_TECH) $::env(LEF_MACRO)]
+set lefs [list $::env(LEF_TECH) $::env(LEF_MACRO)]
+if {$::env(VT) eq "multi"} {
+    set gsc [file dirname [file dirname $::env(LEF_MACRO)]]
+    foreach v {lvt hvt} { lappend lefs [file join [file dirname $gsc] gsclib045_$v lef gsclib045_${v}_macro.lef] }
+}
+puts "LEFS: $lefs"
+read_physical -lef $lefs
 read_netlist $NETLIST -top $DESIGN
 init_design
 
