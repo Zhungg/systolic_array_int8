@@ -557,6 +557,7 @@ Thực hiện ngày 2026-12-23. Log nằm ở `~/s0_tooltest` (ngoài repo).
 | Multi-Vt, lần 2 (sau L-36) | Run `p3p4_u60_mvt`, chạy lại 01→06. Stage 04: setup WNS +0.038 ns, hold −0.002 ns, 56877 inst. CTS A: setup 0.000, skew clk 0.234 ns, insertion 0.424–0.658 ns, 60 buffer + 169 ICG, Vt SVT/LVT/HVT 29335/27007/318. 05h: setup +0.001 ns, hold +0.029 ns, 57946 inst |
 | 06 route (sau L-35) | Clock ECO: DRC clock 1113 → 0. `globalRoute`: overflow 0.00% / 0.00%, hotspot max 0.44. Sau detail: DRC 1, setup +0.062 ns, hold +0.019 ns, max_tran 20 net. Sau opt + `route_eco -fix_drc`: **DRC 0, open 0, setup +0.039 ns, hold +0.028 ns**, recovery +1.416 ns, removal +0.035 ns, max_tran 1 net (−0.002 ns), 58487 inst, wire 861048 µm. Antenna còn 6 vi phạm / 2 net clock |
 | 06 route + ECO antenna (L-37) | `logs/06_route.log1`, 1248 s. Antenna 6 → 2 → 0 (route lại, rồi 2 buffer `CLKBUFX4LVT`). **DRC 0, open 0, antenna 0, DRV 0. Setup +0.046 ns, hold +0.029 ns** ở mọi view, recovery +1.356 ns, removal +0.029 ns, 58618 inst, wire 861606.695 µm |
+| 07 finish | 75429 filler. DRC 0, connectivity + PG sạch, antenna 0, OAI32X1* 0. Setup +0.046 / hold +0.029 ns, DRV 0. 58618 std cell / 162436.662 µm², Vt SVT/LVT/HVT 23400/27707/7511. Power vectorless 11.829 mW (clock 0.722 mW). Metal density: 1055 cửa sổ < min (chưa metal fill). GDS merge 3 Vt, 22 lần `IMPOGDS-4003` (cấu trúc LVT trùng) |
 
 ## S4: kết quả trên netlist chốt `s4a_p3p4` (3.4 ns, PLE rcworst)
 

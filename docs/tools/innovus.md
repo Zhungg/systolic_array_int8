@@ -601,3 +601,57 @@ Probe trên DB trước khi đưa vào script: `ant_probe.tcl`, log `logs/ant_pr
 | Instance / wire | 58618 / 861606.695 µm |
 
 Run dir report của lần chạy đầu: `reports/route_run1/`. DB cuối: `results/sa_06_route.enc`.
+
+## S5g: finish (`07_finish.tcl`, `logs/07_finish.log`, 344 s)
+
+Chạy: `RUN_TAG=p3p4_u60_mvt VT=multi bash physical_design/v2/run_pnr_v2.sh 07`. Trước đó đã kiểm `help` (`logs/help06.tcl`): `add_fillers`, `check_filler`, `check_metal_density`, `write_stream`, `write_netlist`, `write_sdf`, `write_parasitics` và `report_power` đều có; `check_process_antenna` (v1 dùng) **không có**, nên thay bằng `check_antenna`.
+
+### Lệnh, chép nguyên văn
+
+```tcl
+read_db results/sa_06_route.enc ; apply_dont_use
+eval_legacy { addFiller -cell FILL64 FILL32 FILL16 FILL8 FILL4 FILL2 FILL1 -prefix FILLER -doDRC -fitGap -markFixed }
+check_filler -out_file reports/finish/check_filler.rpt
+check_drc -limit 100000 -out_file reports/finish/drc.rpt
+check_connectivity -type regular -out_file reports/finish/connectivity.rpt
+check_connectivity -type special -nets {VDD VSS} -check_pg_ports -out_file reports/finish/pg_connectivity.rpt
+check_antenna -out_file reports/finish/antenna.rpt
+check_place reports/finish/check_place.rpt
+check_metal_density -report reports/finish/metal_density.rpt
+report_route -summary ; report_clock_trees -summary -out_file ... ; report_skew_groups -out_file ...
+write_db results/sa_07_final.enc
+eval_legacy "saveNetlist results/sa_top_postroute.v"
+eval_legacy "saveNetlist -phys -includePowerGround results/sa_top_postroute_pg.v"
+write_sdf results/sa_top_postroute_<slow|fast>.sdf -max_view <V> -min_view <V> -typical_view <V> \
+    -target_application verilog -interconnect all -recompute_delay_calc     ;# V = FUNC_SETUP_VIEW / FUNC_HOLD_VIEW
+write_parasitics -spef_file results/sa_top_postroute.spef
+write_stream results/sa_top_final.gds -map_file physical_design/config/streamOut_gpdk045_assura_lvs.map \
+    -merge {gsclib045.gds gsclib045_lvt.gds gsclib045_hvt.gds} -mode all -unit 2000 -structure_name sa_top \
+    -report_file reports/finish/streamout.rpt
+time_design -post_route -expanded_views ... ; time_design -post_route -hold -expanded_views ...
+report_power -view FUNC_SETUP_VIEW -out_file ... ; report_power -view FUNC_SETUP_VIEW -clock_network all -out_file ...
+set_db timing_enable_simultaneous_setup_hold_mode true
+report_timing_summary -checks {setup hold drv clock} -expand_views ; report_timing -check_type recovery|removal
+# cổng: DRC 0, connectivity và PG "Found no problems or warnings", antenna 0, OAI32X1* = 0
+```
+
+### Kết quả
+
+| Mục | Kết quả |
+|---|---|
+| Cổng | `FINISH_GATE drc=0 conn_problems=0 pg_problems=0 antenna=0 oai32x1=0` |
+| Filler | 75429 instance |
+| Std cell (không tính filler) | 58618, diện tích 162436.662 µm² |
+| Tỉ lệ Vt SVT / LVT / HVT | 23400 / 27707 / 7511 (sau CTS là 29335 / 27007 / 318, nên opt post-route đã đổi khoảng 7200 cell sang HVT) |
+| Die | 602.6 × 602.11 µm |
+| Setup FUNC WNS / TNS | **+0.046 ns / 0** |
+| Hold WNS, mọi view | **+0.029 ns** |
+| DRV | 0 |
+| Recovery / removal | +1.356 / +0.029 ns |
+| Clock | clk: skew 0.291 ns, insertion 0.417–0.707 ns. pclk: skew 0.136 ns. 62 buffer + 169 ICG (1414.854 µm²) |
+| Power FUNC_SETUP_VIEW (vectorless) | Tổng 11.829 mW: internal 6.980, switching 4.841, leakage 0.0085 mW. Clock 0.722 mW (clk 0.708, pclk 0.014) |
+| Metal density | `A total of 1055 density violation(s)`, `Windows < Min. Density = 1055`, `> Max = 0` (chưa có metal fill) |
+| GDS | `sa_top_final.gds` 53 MB. 22 dòng `IMPOGDS-4003 Ignoring duplicate structure <cell>LVT` trong logv |
+| File xuất | `sa_top_postroute.v`, `sa_top_postroute_pg.v`, `sa_top_postroute_slow.sdf`, `sa_top_postroute_fast.sdf`, `sa_top_postroute.spef` |
+
+Warning khác: `IMPSP-5217` (add filler trên DB đã route; v1 cùng tình trạng, DRC sau filler vẫn 0), `IMPSP-9057` (filler FIXED), `IMPTCM-77` (option NanoRoute đã lỗi thời).

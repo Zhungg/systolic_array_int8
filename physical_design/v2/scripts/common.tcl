@@ -30,6 +30,7 @@ set DB(pwr)   [file join $RES sa_03_power.enc]
 set DB(place) [file join $RES sa_04_place.enc]
 set DB(cts)   [file join $RES sa_05_cts.enc]
 set DB(route) [file join $RES sa_06_route.enc]
+set DB(final) [file join $RES sa_07_final.enc]
 
 # re-applied after every read_db (attribute is not always saved)
 proc apply_dont_use {} {

@@ -9,6 +9,7 @@
 #   04  place_opt_design + legalise + ties -> results/sa_04_place.enc
 #   05  CTS (CTS_CFG=A|B) -> results/sa_05_cts_<CFG>.enc ; 05h pick + hold -> sa_05_cts.enc
 #   06  global / detail route + post-route opt -> results/sa_06_route.enc
+#   07  fillers, signoff checks, netlists, SDF, SPEF, GDS -> results/sa_07_final.enc
 # Inputs : synthesis/v2_runs/<SYN_TAG>/outputs/{sa_top_v2_dft.v, sa_top_v2.scandef}
 # SDCs   : generated per run by constraints/v2/gen_sdc_v2.sh (Innovus variant,
 #          -datapath_only) into <run dir>/constraints/
