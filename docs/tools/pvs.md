@@ -89,12 +89,45 @@ Density ở bản cuối: `METAL1.D.1` 2, `METAL2..11.D.1` mỗi rule 1, `OXIDE.
 - `physical_design/v2/scripts/probes/via_probe.tcl`, chạy với env `PTS=<viastack_pts.txt>`. Tại mỗi điểm, `get_obj_in_area -areas <box> -obj_type via`, rồi `.net.name` và `.is_clock`.
 - `via_probe2.tcl`: in `.via_def.name` (ví dụ `M2_M1_1x2_VV_C`) để xem số cut và hướng via.
 
-## S5h-2: metal fill (`run_pvs_fill.sh`) — chưa chạy
+## S5h-2: metal fill (`run_pvs_fill.sh`, L-40)
 
 ```bash
 RUN_TAG=p3p4_u60_mvt bash physical_design/v2/pvs/run_pvs_fill.sh
-# sed 's#^layer_map 99 -datatype 0 1099;#layer_map 235 -datatype 0 1099;#' $GPDK/pvs/pvlFILL.rul > pvlFILL.rul
-# pvs -drc -dp 4 -top_cell sa_top -gds <gds> pvlFILL.rul   -> fill.gds
 ```
 
-Deck lấy vùng fill từ `prBoundary` (GDS 99/0). Innovus xuất `DIEAREA` ở 235/0 (`streamOut_gpdk045_assura_lvs.map`), nên bản copy đổi 99 thành 235.
+Bên trong script (bản copy của `$GPDK/pvs/pvlFILL.rul`):
+
+```bash
+sed -e 's#^and prBoundary prBoundary L99999;#//&#' -e 's#^not prBoundary L99999 bulk;#//&#' \
+    -e 's#^//create_polygon 0 0 282.565 148.000  bulk;.*#extent bulk;#' \
+    -e '<proc fill: rect_gen ... ${layer}_FRAWR; exte ${layer}_FRAWR ${layer}_FRAWR -lt 0.07|0.20 -output region ${layer}_FV;
+         select -interact -not ${layer}_FRAWR ${layer}_FV ${layer}_FOK; rule ${layer}_FILL { copy ${layer}_FOK; }>' \
+    $GPDK/pvs/pvlFILL.rul > pvlFILL.rul
+pvs -drc -dp 4 -top_cell sa_top -gds <sa_top_final.gds> pvlFILL.rul      # -> fill.gds (fill ở datatype 5)
+```
+
+Đã thử trước khi chốt (thư mục `pvs/filltry/`, `pvs/filltry2/`):
+
+| Cách xác định vùng fill | Kết quả |
+|---|---|
+| `layer_map 235` (DIEAREA) thay cho 99 | `LAYER prBoundary ... 0`, không sinh fill |
+| `create_polygon bulk 0 0 602.6 602.11;` | `CREATE_POLYGON: Invalid arguments` |
+| `create_polygon 0 0 602.6 602.11 bulk;` | `Undefined layer 'bulk'` |
+| `create_polygon bulk` với 4 đỉnh | `CREATE_POLYGON: Invalid arguments` |
+| **`extent bulk;`** | Sinh fill bình thường |
+
+| Bộ lọc fill-fill | Metal1 / Metal3 |
+|---|---|
+| Không lọc | 943344 / 1563941 (DRC sau fill: 4 lỗi `METAL3.SP.1.1`) |
+| `-lt f2f` (0.12) | 41339 / 124053 (xoá gần hết, bỏ) |
+| **`-lt` spacing min của DRC (0.07, M10/M11 0.20)** | 943344 / 1563933 |
+
+## S5h-3: DRC sau fill
+
+```bash
+RUN_TAG=p3p4_u60_mvt TAG=postfill FILL_GDS=<run>/pvs/fill/fill.gds bash physical_design/v2/pvs/run_pvs_drc.sh
+# deck: layout_path <gds>; layout_path <fill.gds>; layout_allow_duplicate_cell YES;  (không có -gds trên command line)
+# pvs -drc -dp 4 pvlDRC.rul
+```
+
+Kết quả (`pvs/drc_postfill`, 295 s): `LAYER Metal1 ... 960769` (trước fill là 24265, chứng tỏ đã merge). **`Total DRC Results : 2`**, chỉ còn `OXIDE.D.1` và `OXIDE.D.2` (waiver: PDK không có fill oxide). `VIASTACK_POINTS 0`.

@@ -566,6 +566,34 @@ Thực hiện ngày 2026-12-23. Log nằm ở `~/s0_tooltest` (ngoài repo).
 - **Cách sửa.** Trong `06_route.tcl` (và `06v_viafix.tcl`): lặp `check_drc` → `route_eco -fix_drc` tối đa 3 vòng, dừng khi DRC = 0.
 - **Bằng chứng.** `logs/06_route.log4`: `DRC_ECO_PASS 1 before = 1`, `DRC_ECO_PASS 2 before = 0`, `ROUTE_GATE drc=0 opens=0 antenna=0`.
 
+## L-40. Metal fill bằng PVS: deck không sinh fill, không merge được với GDS, và fill vi phạm spacing (đã sửa)
+
+- **Hiện tượng.** Gặp lần lượt 4 lỗi khi chạy `pvlFILL.rul` của gpdk045 (bản copy trong `pvs/fill/`) rồi DRC trên GDS + fill:
+  1. Đổi `layer_map 99` thành 235 (DIEAREA trong map của Innovus): `pvs_fill.log` chạy xong, nhưng `result.sum` báo `LAYER prBoundary ... Total Original Geometry: 0` và mọi rule `MetalN_FILL ... Total Result 0`, tức không sinh fill nào.
+  2. Dùng phương án có sẵn trong deck, `create_polygon 0 0 602.6 602.11 bulk;`: `[ERROR] Undefined layer 'bulk'`. Các thứ tự tham số khác thì báo `CREATE_POLYGON: Invalid arguments`.
+  3. DRC với 2 dòng `layout_path` (GDS + `fill.gds`): `[INPUT ERROR] Multiple definition of cell sa_top.`
+  4. Sau khi merge được: `METAL3.SP.1.1` 4 lỗi (`Metal3 to Metal3 spacing must be >= 0.07 um`). Trước fill rule này bằng 0. Hình lỗi là góc chạm góc, ví dụ (135.080, 431.005) với (135.115, 431.015), cách nhau khoảng 0.036 µm.
+- **Nguyên nhân.**
+  - (1) GDS do Innovus xuất không có hình nào ở lớp mà deck dùng làm vùng fill.
+  - (2) Cú pháp `create_polygon` trong comment của deck không chạy được trên PVS 25.1.
+  - (3) `fill.gds` (results_db của deck) cũng có top cell `sa_top`.
+  - (4) Deck sinh lưới `rect_gen` riêng cho từng vùng trống, nên góc fill của hai vùng sát nhau có thể gần nhau hơn spacing tối thiểu. Khoảng cách fill tới dây thiết kế đã được giữ bằng `size ... -by d2f`.
+- **Cách sửa** (`physical_design/v2/pvs/run_pvs_fill.sh`, `run_pvs_drc.sh`).
+  1. Vùng fill dùng `extent bulk;` (hộp bao layout), và comment 2 dòng `and/not prBoundary`. Cách này được chọn sau khi thử 4 cú pháp trong `pvs/filltry/`.
+  2. Proc `fill` của deck được sửa như sau:
+     - `rect_gen ... ${layer}_FRAWR;` (lớp thô, không bọc trong `rule`; trong `rule` thì báo `Undefined layer 'Metal1_FRAWR'`).
+     - `exte ${layer}_FRAWR ${layer}_FRAWR -lt <spacing min> -output region ${layer}_FV;`
+     - `select -interact -not ${layer}_FRAWR ${layer}_FV ${layer}_FOK;`
+     - `rule ${layer}_FILL { copy ${layer}_FOK; }`
+     - Spacing min lấy theo rule DRC: 0.07 µm cho M1–M9, 0.20 µm cho M10/M11. Lần thử đầu dùng ngưỡng bằng `f2f` (0.12) đã xoá gần hết fill (M1 từ 943344 còn 41339).
+  3. `run_pvs_drc.sh` có thêm `FILL_GDS=<fill.gds>`: deck có thêm dòng `layout_path` thứ hai và `layout_allow_duplicate_cell YES;`, và không truyền `-gds` trên command line (vì nó ghi đè `layout_path`).
+- **Bằng chứng.**
+  - `pvs/fill/result.sum`: M1 943344, M2 1604921, M3 1563933 (giảm 8 hình so với lần không lọc), M4–M9 2.09–2.85 triệu, M10 381367, M11 381267 hình fill. `fill.gds` 151 MB, chạy 27 s.
+  - `pvs/drc_postfill/result.sum`: `LAYER Metal1 ... Total Original Geometry: 960769` (trước fill là 24265, nên fill đã được merge), `VIASTACK_POINTS 0`, `Total DRC Results : 2`, chỉ còn `OXIDE.D.1` và `OXIDE.D.2`.
+- **Giới hạn.**
+  - Fill chỉ có trong GDS, không có trong DB Innovus, nên timing không tính coupling của fill (người dùng đã chọn PVS fill).
+  - `OXIDE.D.1/D.2` là waiver: deck của PDK không fill oxide/active (người dùng đồng ý ngày 2026-12-24).
+
 ## Các ghi nhận nhỏ khi review floorplan (đã sửa trong script, không ảnh hưởng kết quả)
 
 - `place_design` thử báo `IMPSP-9099` khi chưa nạp scan chain. Sửa bằng `read_def $SCANDEF` trước khi place, như v1 `04_place`.
