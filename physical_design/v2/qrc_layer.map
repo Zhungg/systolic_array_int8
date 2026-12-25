@@ -1,0 +1,28 @@
+# LEF layer -> gpdk045 qrcTechFile layer, CCL syntax (IMPEXT-5064 otherwise).
+# Copied from the map Innovus wrote itself for IQuantus:
+# extLogDir/IQuantus_24-Dec-2026_16:24:55_2703_6E5GxY/extr.sa_top.layermap.log
+extraction_setup \
+	-technology_layer_map \
+		Poly         poly_conn \
+		Cont         cont_poly \
+		Metal1       metal1_conn \
+		Via1         via1 \
+		Metal2       metal2_conn \
+		Via2         via2 \
+		Metal3       metal3_conn \
+		Via3         via3 \
+		Metal4       metal4_conn \
+		Via4         via4 \
+		Metal5       metal5_conn \
+		Via5         via5 \
+		Metal6       metal6_conn \
+		Via6         via6 \
+		Metal7       metal7_conn \
+		Via7         via7 \
+		Metal8       metal8_conn \
+		Via8         via8 \
+		Metal9       metal9_conn \
+		Via9         via9 \
+		Metal10      metal10_conn \
+		Via10        via10_nocap \
+		Metal11      metal11_conn

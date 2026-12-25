@@ -12,6 +12,8 @@
 #   06v PVS stacked-via ECO (L-38) on sa_06_route.enc
 #   07  fillers, signoff checks, netlists, SDF, SPEF, GDS -> results/sa_07_final.enc
 #   07s GDS stream-out again with the FOREIGN-fixed LVT/HVT LEF (L-43)
+#   08q signoff RC extraction (Quantus, effort signoff) -> results/spef/*.spef
+#   08t signoff STA in Tempus (SI) on the 08q SPEFs   -> reports/signoff/08t/
 # Inputs : synthesis/v2_runs/<SYN_TAG>/outputs/{sa_top_v2_dft.v, sa_top_v2.scandef}
 # SDCs   : generated per run by constraints/v2/gen_sdc_v2.sh (Innovus variant,
 #          -datapath_only) into <run dir>/constraints/
@@ -59,7 +61,9 @@ run_stage() {
     fi
     echo "=== $(date +%H:%M:%S) start $name"
     SECONDS=0
-    $INNOVUS -stylus -no_gui -batch -files "$f" -log "logs/$name" </dev/null 2>&1 | tail -5
+    # 08t runs in Tempus (SSV231), every other stage in Innovus
+    local tool=$INNOVUS; [ "$n" = 08t ] && tool=${TEMPUS:-tempus}
+    $tool -stylus -no_gui -batch -files "$f" -log "logs/$name" </dev/null 2>&1 | tail -5
     # Innovus never overwrites a log: check the newest one (L-02)
     log=$(ls -t logs/$name.log logs/$name.log[0-9]* 2>/dev/null | head -1)
     if ! grep -q "STAGE_${n}_.*_DONE" "$log" 2>/dev/null; then

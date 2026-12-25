@@ -798,3 +798,22 @@ connect_global_net VSS -type pg_pin -pin_base_name VSS -inst_base_name *
 | 07 | `07_finish.log12`, 529 s | `DECAP_M1_CONFLICT = 20388`, `DECAP_STDCELL_ABUT = 25908`, `DECAPS = 199534`, cổng sạch. Setup +0.014 / hold +0.007 ns |
 
 Probe: `decap_probe.tcl`, `decap_probe2.tcl`, `decap_probe3.tcl`, `oxsp_probe.tcl`, `ant_probe5..7.tcl`.
+
+## S6a: Quantus signoff extraction (`08q_quantus.tcl`, L-46)
+
+```bash
+RUN_TAG=p3p4_u60_mvt VT=multi bash physical_design/v2/run_pnr_v2.sh 08q
+```
+
+```tcl
+read_db $DB(final) -lef_files [lef_list]
+set_db extract_rc_engine post_route
+set_db extract_rc_effort_level signoff                      ;# Quantus QRC standalone
+set_db extract_rc_coupled true
+set_db extract_rc_lef_tech_file_map physical_design/v2/qrc_layer.map   ;# CCL: extraction_setup -technology_layer_map ...
+extract_rc
+write_parasitics -rc_corner $c -spef_file results/spef/sa_top_$c.spef  ;# RC_WORST_125 RC_WORST_0 RC_BEST_125 RC_BEST_0
+time_design -post_route -expanded_views ... ; time_design -post_route -hold -expanded_views ...
+```
+
+Kết quả: `logs/08q_quantus.log1`, 397 s. Setup −0.063 ns (26 path), hold +0.008 ns, max_tran 6 net.

@@ -709,6 +709,40 @@ Thực hiện ngày 2026-12-23. Log nằm ở `~/s0_tooltest` (ngoài repo).
   - PVS DRC trước fill 10 lỗi (METAL2..11.D.1, đều là density sẽ được fill), `VIASTACK_POINTS 0`. **PVS DRC sau fill: 0 lỗi.**
   - PVS LVS (508 s): **`MATCH`**, ERC rỗng, 505,892 device, 176,239 net (DECAP được so như device thật).
 
+## L-46. Quantus signoff: layermap tự viết sai cú pháp (`IMPEXT-5064`) (đã sửa)
+
+- **Hiện tượng.** `08q_quantus.tcl` chạy `extract_rc_effort_level signoff` với file map tôi tự viết, mỗi dòng có dạng `Metal1 metal1_conn`. Kết quả: `**ERROR: (IMPEXT-5064): Extraction could not be completed. This is because the syntax in the layermap file '.../qrc_layer.map' is incorrect since it does not use CCL syntax to define the layer` (`logs/08q_quantus.log`).
+- **Nguyên nhân.** Quantus standalone đọc layermap theo cú pháp CCL (`extraction_setup -technology_layer_map ...`). Các mức effort `medium`/`high` (TQuantus/IQuantus) map lớp tự động nên không cần file này.
+- **Cách sửa.** Dùng đúng file Innovus đã tự sinh khi chạy IQuantus (`extLogDir/IQuantus_24-Dec-2026_16:24:55_2703_6E5GxY/extr.sa_top.layermap.log`), lưu thành `physical_design/v2/qrc_layer.map`. Tên via là `via1..via9` và `via10_nocap`, không phải `Via1` như tôi đoán ban đầu.
+- **Bằng chứng.** `logs/08q_quantus.log1`: `STAGE_08q_QUANTUS_DONE`, 397 s. Ghi ra 4 file SPEF (`results/spef/sa_top_RC_*.spef`, mỗi file 43.6–45.9 MB).
+
+## L-47. Tempus đọc `mmmc.tcl` + SDC gốc: clock ideal, rồi thiếu latency I/O của CCOpt (đã sửa)
+
+- **Hiện tượng.**
+  - Lần 1 (`reports/signoff/08t_ideal`): report ghi `Net Latency: 0.000 (I)`, tức clock còn ideal. Setup −0.031 ns ở 4 endpoint.
+  - Lần 2, sau khi thêm `set_propagated_clock [all_clocks]`: lệnh bị từ chối với `TCLCMD-1048: constraints are specified but no constraint mode is enabled interactively`.
+  - Lần 3 (`reports/signoff/08t_sdc`): hold in2reg **−0.122 ns, 116 endpoint** (`u_core/w_q_reg`, `u_core/a_q_reg`), chỉ ở `FUNC_HOLD_SS_RCB_VIEW`. Innovus thì báo nhóm này dương. Path có launch tại input `w_data[33]` với `Net Latency 0.000 (I)`, còn capture là `0.394 (P)`.
+- **Nguyên nhân.**
+  - SDC là SDC trước CTS. Innovus tự propagate clock sau CTS, Tempus thì không.
+  - CCOpt ghi thêm cho mỗi view một file `results/sa_07_final.enc/mmmc/views/<view>/latency.sdc`, chứa `set_clock_latency -source` âm trên `clk` và `PCLK` (ví dụ −0.527 ns cho `clk` ở `FUNC_SETUP_VIEW`). Đây là bước I/O latency update: các path IO được tính so với cạnh clock tại flop. File này nằm trong DB, không nằm trong SDC gốc.
+- **Cách sửa (`08t_tempus.tcl`).**
+  - `read_mmmc <sa_07_final.enc>/viewDefinition.tcl` (file tự chứa: lib, RC corner, mode SDC và `-latency_file` của từng view).
+  - Sau đó chạy `set_interactive_constraint_modes [all_constraint_modes -active]`, `set_propagated_clock [all_clocks]`, rồi `set_interactive_constraint_modes {}`.
+- **Bằng chứng.** `logs/08t_tempus.log4` (362 s): `Src Latency -0.527 / Net Latency 0.434 (P)`, hold ở cả 6 view ≥ +0.006 ns. Kết quả signoff đầy đủ ở bảng S6.
+
+## S6: signoff RC (Quantus) + STA (Tempus) trên bản cuối `chain_l45`
+
+| Engine | Setup WNS / TNS / FEP | Hold WNS | DRV |
+|---|---|---|---|
+| Innovus, TQuantus `medium` (07) | +0.014 ns / 0 / 0 | +0.007 ns | 0 |
+| Innovus, Quantus `signoff` (08q) | **−0.063 ns / −0.506 ns / 26 path** reg2reg | +0.008 ns | max_tran 6 net (164 term), −0.013 ns |
+| Tempus 23.10 SI, Quantus SPEF (08t) | **−0.058 ns / −0.660 ns / 32 endpoint** reg2reg, `FUNC_SETUP_VIEW` | +0.006 ns (`SCAN_HOLD_VIEW`) | max_tran 223 pin, −0.002 ns |
+
+- Tempus: SPEF gắn đủ cho 64089/64089 net thật (100 %). Phần không gắn gồm 2239 net assign, 2184 net floating 0-term và 24 net 1-term. Glitch: 0 net lỗi ở cả 8 view. Recovery +1.676 ns, removal +0.033 ns. `SCAN_SETUP_VIEW` +43.88 ns.
+- Path xấu nhất: `u_core/cfg_reg[299]/CK` đến `u_core/g_pp[2].u_pp/pl_q_reg[41]/D`, data path 2.848 ns. Path đi qua `cfg_reg` (fanout 97) → `BUFX2LVT` fanout 50 → `INVX3LVT` fanout 51 → cây cộng `g_pp`.
+- Kết luận: RC signoff chậm hơn TQuantus đủ để làm âm setup khoảng 60–70 ps. Chưa sửa.
+- PBA (`report_timing -retime path_slew_propagation`) chưa dùng được: chạy theo view với `-max_slack 0.05` thì báo `No constrained timing paths with given description found`. Chưa rõ nguyên nhân, nên số signoff đang lấy theo GBA.
+
 ## Các ghi nhận nhỏ khi review floorplan (đã sửa trong script, không ảnh hưởng kết quả)
 
 - `place_design` thử báo `IMPSP-9099` khi chưa nạp scan chain. Sửa bằng `read_def $SCANDEF` trước khi place, như v1 `04_place`.
