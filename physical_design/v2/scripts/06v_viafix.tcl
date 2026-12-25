@@ -1,6 +1,7 @@
 #=============================================================================
 # 06v_viafix.tcl - PVS-driven ECO: stacked-via rule VIAk.X.3_VIAk.X.4 (L-38)
-#                  and PVS process antenna ANT.* (L-41), INVX6LVT swap (L-44)
+#                  and PVS process antenna ANT.* (L-41, buffer at mid-length),
+#                  INVX6LVT swap (L-44)
 #
 # The gpdk045 PVS deck needs >= 2 vias common to every level of a 6-metal
 # stack (M1..M6, M2..M7, M3..M8). Innovus check_drc does not know this rule.
@@ -56,33 +57,61 @@ set fo [open [file join $R viafix_nets.txt] w]; puts $fo [join $nets "\n"]; clos
 foreach n $nets {
     set_route_attributes -nets $n -top_preferred_routing_layer 5 -preferred_routing_layer_effort hard
 }
-# PVS antenna points (pvs/ant/ant_pts.txt, L-41): the nets owning a wire at
-# the point are rerouted without a layer limit (antenna fix needs to jump up)
-set antf [expr {[info exists ::env(ANT_PTS)] ? $::env(ANT_PTS) : [file join $RUN pvs ant ant_pts.txt]}]
+# PVS antenna points (L-41), from the contact-based diode run
+# (pvs/ant_cont/ant_pts.txt): the net owning a wire of the rule's layer at the
+# point. Every such net has 1 small gate and a long wire on one layer (ratio
+# 478-702 > 475): a buffer at mid-length halves the metal seen by each gate.
+set antf [expr {[info exists ::env(ANT_PTS)] ? $::env(ANT_PTS) : [file join $RUN pvs ant_cont ant_pts.txt]}]
 set anets {}
 if {[file exists $antf]} {
     set fh [open $antf r]; set apts [split [string trim [read $fh]] "\n"]; close $fh
     foreach l $apts {
         lassign $l rule x y
-        if {$x eq ""} continue
-        set box [list [expr {$x-0.05}] [expr {$y-0.05}] [expr {$x+0.05}] [expr {$y+0.05}]]
-        foreach w [get_obj_in_area -areas $box -obj_type wire] { lappend anets [get_db $w .net.name] }
+        if {$x eq "" || ![regexp {\.M(\d+)$} $rule -> k]} continue
+        # the point is the first vertex of the error polygon: box to the upper right
+        set box [list [expr {$x-0.1}] [expr {$y-0.1}] [expr {$x+0.2}] [expr {$y+0.2}]]
+        foreach w [get_obj_in_area -areas $box -obj_type wire] {
+            if {[get_db $w .layer.name] eq "Metal$k"} { lappend anets [get_db $w .net.name] }
+        }
     }
     set anets [lsort -unique $anets]
     puts "ANTFIX_POINTS = [llength $apts] from $antf"
 }
 puts "ANTFIX_NETS = [llength $anets]: $anets"
 set fo [open [file join $R antfix_nets.txt] w]; puts $fo [join $anets "\n"]; close $fo
+# -relative_distance_to_sink works on 1-sink nets only (IMPOPT-3135): nets
+# with more sinks get the buffer at the middle of driver and sink centroid
+# numbering goes on from the ANTBUF_* of earlier 06v runs (names unique)
+set old [get_db insts -if {.base_name == ANTBUF_*}]   ;# hierarchical names: u_csr/ANTBUF_4
+set i [llength $old]
+foreach n $anets {
+    set ld [get_db net:$n .loads]
+    set opt [list -relative_distance_to_sink 0.5]
+    if {[llength $ld] > 1} {
+        lassign [lindex [get_db net:$n .drivers.location] 0] dx dy
+        set sx 0.0; set sy 0.0
+        foreach p [get_db $ld .location] { lassign $p x y; set sx [expr {$sx + $x}]; set sy [expr {$sy + $y}] }
+        set mx [expr {($dx + $sx / [llength $ld]) / 2.0}]; set my [expr {($dy + $sy / [llength $ld]) / 2.0}]
+        set opt [list -location [list $mx $my]]
+    }
+    puts "ANTFIX_NET $n loads=[llength $ld] $opt"
+    eco_add_repeater -net $n -cells BUFX2 {*}$opt -name ANTBUF_[incr i] -new_net_name ANTNET_$i
+}
+set abuf [get_db insts -if {.base_name == ANTBUF_*}]
+foreach o $old { set abuf [lsearch -all -inline -not -exact $abuf $o] }
+puts "ANTFIX_BUFFERS = [llength $abuf] (earlier runs: [llength $old])"
+if {[llength $abuf] != [llength $anets]} { error "06v_viafix: [llength $abuf] antenna buffers for [llength $anets] nets" }
+# both halves of each split net are routed again (no old long wire left)
+set anets [lsort -unique [concat $anets [get_db $abuf .pins.net.name]]]
+if {$anets ne {}} { delete_routes -net $anets }
 # INVX6LVT -> INVX6 (same footprint and pins; the INVX6LVT GDS fails PVS
 # NLVT.X.2 / PLVT.X.2, L-44). apply_dont_use keeps opt from using it again.
 set inv6 [get_db [get_db insts -if {.base_cell.name == INVX6LVT}] .name]
 puts "INVX6LVT_SWAP = [llength $inv6]"
 if {$inv6 ne {}} { eco_update_cell -insts $inv6 -cells INVX6 }
-set all [lsort -unique [concat $nets $anets]]
-if {$all ne {}} {
-    delete_routes -net $all
-    route_eco
-}
+if {$nets ne {}} { delete_routes -net $nets }
+# route_eco also routes the nets split by the antenna buffers
+if {$nets ne {} || $anets ne {}} { route_eco }
 # the Metal5 limit lengthens some nets: first 06v run left max_tran on 7 nets
 # (93 terms, -0.075 ns) in 07_finish; fix DRV here, before the DRC clean-up
 set_db opt_hold_target_slack 0.03

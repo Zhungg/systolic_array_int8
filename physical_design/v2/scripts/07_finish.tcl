@@ -14,7 +14,42 @@ set R [file join $RPT finish]
 file mkdir $R
 
 #---------------- fillers (v1 command) ----------------------------------------
+# DECAP first: FILL* has no Oxide, PVS OXIDE.D.1/D.2 failed at 19.3 % (> 30 %
+# full chip, > 25 % per 300 um window); DECAP2 is ~60 % Oxide. Only DECAP2:
+# DECAP3..10 give Innovus Metal1 EndOfLine errors inside the cell (5568 in
+# the first try), DECAP2 none. DECAP2 has Metal1 inside the cell, the signal
+# Metal1 routed before it gave 42047 shorts (-doDRC does not see them): every
+# DECAP2 with a signal Metal1 wire within 0.1 um of its box is deleted
+# (probe decap_probe3.tcl: 20388 of 245830, check_drc 0). Second pass: FILL*.
+eval_legacy { addFiller -cell DECAP2 -prefix DECAP -doDRC -fitGap -markFixed }
+set bad {}
+foreach d [get_db insts -if {.base_cell.name == DECAP2}] {
+    lassign [lindex [get_db $d .bbox] 0] x0 y0 x1 y1
+    foreach w [get_obj_in_area -areas [list [expr {$x0-0.1}] [expr {$y0-0.1}] [expr {$x1+0.1}] [expr {$y1+0.1}]] -obj_type wire] {
+        if {[get_db $w .layer.name] eq "Metal1"} { lappend bad [get_db $d .name]; break }
+    }
+}
+puts "DECAP_M1_CONFLICT = [llength $bad]"
+if {$bad ne {}} { delete_inst -inst $bad }
+# a DECAP2 abutting a std cell puts N+ and P+ active < 0.1 um apart across
+# the cell edge (PVS OXIDE.SP.3, 1000+ with NAND2X1*, INVX*, AOI21X1*, ...;
+# none between two DECAP2): only DECAP2 with DECAP2 / empty on both sides stay
+set bad {}
+foreach d [get_db insts -if {.base_cell.name == DECAP2}] {
+    lassign [lindex [get_db $d .bbox] 0] x0 y0 x1 y1
+    set yc [expr {($y0 + $y1) / 2.0}]
+    foreach a [list [list [expr {$x0-0.01}] $yc [expr {$x0-0.005}] [expr {$yc+0.005}]] \
+                    [list [expr {$x1+0.005}] $yc [expr {$x1+0.01}] [expr {$yc+0.005}]]] {
+        set nb [get_obj_in_area -areas $a -obj_type inst]
+        if {$nb ne "" && [get_db [lindex $nb 0] .base_cell.name] ne "DECAP2"} { lappend bad [get_db $d .name]; break }
+    }
+}
+puts "DECAP_STDCELL_ABUT = [llength $bad]"
+if {$bad ne {}} { delete_inst -inst $bad }
 eval_legacy { addFiller -cell FILL64 FILL32 FILL16 FILL8 FILL4 FILL2 FILL1 -prefix FILLER -doDRC -fitGap -markFixed }
+connect_global_net VDD -type pg_pin -pin_base_name VDD -inst_base_name *
+connect_global_net VSS -type pg_pin -pin_base_name VSS -inst_base_name *
+puts "DECAPS = [llength [get_db insts -if {.base_cell.name == DECAP*}]]"
 # a FILL1 between two LVT (HVT) cells becomes FILL1LVT (FILL1HVT): same size,
 # no pins, the implant of both neighbours is then continuous (L-44)
 if {$::env(VT) eq "multi"} {
@@ -64,7 +99,7 @@ puts "FOREIGN_MISMATCH = $n_for"
 #---------------- statistics --------------------------------------------------
 set n 0; set a 0.0; set nl 0; set nh 0; set ns 0
 foreach c [get_db insts .base_cell.name] ar [get_db insts .area] {
-    if {[string match FILL* $c]} continue
+    if {[string match FILL* $c] || [string match DECAP* $c]} continue
     incr n; set a [expr {$a + $ar}]
     if {[string match *LVT $c]} { incr nl } elseif {[string match *HVT $c]} { incr nh } else { incr ns }
 }

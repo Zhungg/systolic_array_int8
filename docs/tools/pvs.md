@@ -179,3 +179,34 @@ bash physical_design/v2/pvs/run_pvs_lvs.sh
 | DRC sau fill | 2834 | **2**: `OXIDE.D.1`, `OXIDE.D.2` |
 | Antenna | 106 | 105: ANT.4.M4 59, M5 21, M6 2, M7 1, ANT.5.V3 22 (L-41) |
 | LVS | MATCH | MATCH (lần 5 ở bảng S5h-4) |
+
+## S5h-6: antenna với diode theo contact (L-41) và fill Oxide bằng DECAP2 (L-45)
+
+```bash
+RUN_TAG=p3p4_u60_mvt bash physical_design/v2/pvs/run_pvs_ant.sh               # deck PDK -> pvs/ant
+RUN_TAG=p3p4_u60_mvt DIODE=cont bash physical_design/v2/pvs/run_pvs_ant.sh    # -> pvs/ant_cont
+# DIODE=cont: 2 dòng trong deck
+#   select -interact metal1_conn diff_diode -gt 1 L90713;  ->  select -interact metal1_conn cont_diode L90713;
+#   select -interact metal1_conn L28904 L77036;            ->  select -interact metal1_conn cont_diode L77036;
+```
+
+Gỡ lỗi (`pvs/ant_dbg`, chỉ dùng để chẩn đoán):
+
+```bash
+# giá trị theo từng net: thêm vào rule ANT.4.M4
+#   "(area(metal4_conn)/area(gate))" -rdb "m4.rdb" -by_layer metal4_conn gate;
+# M1 bị coi là diode trên 1 cell:
+#   rule DBG.M1D_POLY { select -interact metal1_with_diode cont_poly; }
+pvs -drc -dp 1 -top_cell SDFFQX1HVT -gds gsclib045_hvt.gds e.rul
+# mật độ Oxide (pvs/ox_dbg): header lấy từ pvlDRC.rul (input_scale/grid/unit/layer_def/layer_map)
+#   rule OXD.CHIP { density Oxide -lt 1.0 -rdb chip.rdb; }
+#   rule OXD.WIN  { density Oxide -lt 1.0 -window 300.0 -step 150.0 -rdb win.rdb; }
+```
+
+| Bước | Trước | Sau L-41 + L-45 (`chain_l45`) |
+|---|---|---|
+| DRC trước fill | 14 (density, gồm OXIDE.D.1/D.2) | 10 (METAL2..11.D.1), `VIASTACK_POINTS 0` |
+| DRC sau fill | 2 (`OXIDE.D.1/D.2`, Oxide 19.35 %) | **0** |
+| Antenna deck PDK | 105 | 93 (chân CK bị coi là diode) |
+| Antenna `DIODE=cont` | 20 | **0** |
+| LVS | MATCH 505,826 device | **MATCH** 505,892 device, 176,239 net |

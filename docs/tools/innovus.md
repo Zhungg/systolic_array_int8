@@ -761,3 +761,40 @@ Probe kiểm cách đổi (`scripts/probes/fill_probe.tcl`, đọc `sa_07_final.
 | 07 lần 1 | `07_finish.log6` | `vt_fill1_gaps=5663` (IMPOPT-3585) |
 | 07 lần 2 | `07_finish.log7` | `IMPOPT-3750` |
 | 07 lần 3 | `07_finish.log8`, 358 s | `VT_FILL1_SWAP LVT = 5245`, `HVT = 418`, `VT_FILL1_GAPS_LEFT = 0`, cổng sạch. Setup +0.018 / hold +0.015 ns, 11.926 mW |
+
+## S5k: ECO antenna (L-41) và fill Oxide bằng DECAP2 (L-45)
+
+```bash
+ANT_PTS=$PWD/$D/pvs/ant_cont_pts_l41.txt RUN_TAG=p3p4_u60_mvt VT=multi bash physical_design/v2/run_pnr_v2.sh 06v
+RUN_TAG=p3p4_u60_mvt VT=multi bash physical_design/v2/run_pnr_v2.sh 06v     # vòng 2: 3 điểm via stack sinh ra khi route lại
+RUN_TAG=p3p4_u60_mvt VT=multi bash physical_design/v2/run_pnr_v2.sh 07
+```
+
+```tcl
+# 06v: net tại điểm PVS (wire đúng layer của rule, box -0.1..+0.2 quanh đỉnh đầu của polygon)
+eco_add_repeater -net $n -cells BUFX2 -relative_distance_to_sink 0.5 -name ANTBUF_$i -new_net_name ANTNET_$i
+eco_add_repeater -net $n -cells BUFX2 -location {mx my} ...        ;# net > 1 tải (IMPOPT-3135)
+set abuf [get_db insts -if {.base_name == ANTBUF_*}]                ;# tên có hierarchy
+delete_routes -net <net gốc + net mới> ; route_eco
+# 07: fill Oxide
+eval_legacy { addFiller -cell DECAP2 -prefix DECAP -doDRC -fitGap -markFixed }
+# xóa DECAP2 có wire Metal1 trong bbox +-0.1 um (get_obj_in_area -obj_type wire, .layer.name == Metal1)
+# xóa DECAP2 có ô trái/phải là cell khác DECAP2 (OXIDE.SP.3)
+delete_inst -inst $bad
+eval_legacy { addFiller -cell FILL64 FILL32 FILL16 FILL8 FILL4 FILL2 FILL1 -prefix FILLER -doDRC -fitGap -markFixed }
+connect_global_net VDD -type pg_pin -pin_base_name VDD -inst_base_name *
+connect_global_net VSS -type pg_pin -pin_base_name VSS -inst_base_name *
+```
+
+| Lần | Log | Kết quả |
+|---|---|---|
+| 06v | `06v_viafix.log4` | `IMPOPT-3135` (net 2 tải) |
+| 06v | `06v_viafix.log5` | `ANTFIX_BUFFERS = 0` (đếm sai do tên có hierarchy), cổng chặn |
+| 06v | `06v_viafix.log6`, 310 s | 16 buffer, cổng sạch |
+| 07 | `07_finish.log9` | DECAP10..2: `drc=5568` EndOfLine |
+| 07 | `07_finish.log10` | chỉ DECAP2: `drc=54447` (short M1) |
+| 07 | `07_finish.log11` | lọc theo M1: drc 0. PVS `OXIDE.SP.3` ≥ 1000 |
+| 06v | `06v_viafix.log7`, 268 s | 3 điểm via stack, 2 net |
+| 07 | `07_finish.log12`, 529 s | `DECAP_M1_CONFLICT = 20388`, `DECAP_STDCELL_ABUT = 25908`, `DECAPS = 199534`, cổng sạch. Setup +0.014 / hold +0.007 ns |
+
+Probe: `decap_probe.tcl`, `decap_probe2.tcl`, `decap_probe3.tcl`, `oxsp_probe.tcl`, `ant_probe5..7.tcl`.

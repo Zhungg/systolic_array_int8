@@ -594,6 +594,36 @@ Thực hiện ngày 2026-12-23. Log nằm ở `~/s0_tooltest` (ngoài repo).
   - Fill chỉ có trong GDS, không có trong DB Innovus, nên timing không tính coupling của fill (người dùng đã chọn PVS fill).
   - `OXIDE.D.1/D.2` là waiver: deck của PDK không fill oxide/active (người dùng đồng ý ngày 2026-12-24).
 
+## L-41. PVS antenna báo lỗi mà Innovus `check_antenna` báo 0: deck coi chân CK là diode (đã phân tích, 16 net đã sửa)
+
+- **Hiện tượng.**
+  - `run_pvs_ant.sh` trên GDS 07 sau L-44 báo 105 lỗi: ANT.4.M4 59, M5 21, M6 2, M7 1, ANT.5.V3 22.
+  - Cùng DB đó Innovus `check_antenna` báo 0. Probe cũ (`ant_probe4.tcl`) cho PAR Metal4 của các net này chỉ khoảng 3–94, ngưỡng là 475.
+  - Giả thuyết "thiếu via" bị loại, vì LVS đã MATCH.
+- **Nguyên nhân.**
+  - Ngưỡng hai bên giống nhau: LEF `ANTENNAAREARATIO` metal 475 / via 25, deck `ANT.4.Mn -gt 475`, `ANT.5.Vn -gt 25`.
+  - Chênh lệch nằm ở diện tích gate. Deck dùng `-rdb ... -by_layer metal4_conn gate` để in giá trị từng net. Net `L262186_2` có M4 = 23.736 µm², đúng bằng con số Innovus. Nhưng gate PVS chỉ thấy 0.0324 µm² (2 chân CK), trong khi Innovus thấy 1.8918 µm².
+  - Deck định nghĩa `metal1_with_diode = metal1_conn interact > 1 diff_diode` (hoặc chạm diffusion ≥ 0.1 µm²) và loại các hình này khỏi đường nối xuống gate (`metal1_wo_diode`). Như vậy "chạm" được tính theo hình học, không cần contact.
+  - Chạy PVS riêng trên cell `SDFFQX1HVT`: hình M1 [0.260 0.780 0.505 1.115] bị xếp vào `metal1_with_diode`. Đây đúng là polygon `PIN CK` trong LEF, một chân input nằm đè lên diffusion. Vì vậy gate CK của gần hết flop bị bỏ khỏi mẫu số, và các mảnh M4/V3 của net clock bị báo vượt ngưỡng.
+  - Ghi chú: deck không trừ tác dụng bảo vệ của diffusion phía driver (M1 của driver cũng bị loại theo cách trên). Vì thế 20 lỗi còn lại khi chạy chế độ `DIODE=cont` có thể không phải lỗi vật lý. Innovus coi chúng là đã được driver bảo vệ.
+- **Cách sửa.**
+  - `run_pvs_ant.sh` thêm chế độ `DIODE=cont` (thư mục `pvs/ant_cont`): `metal1_with_diode = select -interact metal1_conn cont_diode`, tức là chỉ M1 có contact xuống diffusion mới được coi là diode. Deck PDK vẫn chạy song song và không bị sửa.
+  - Với `DIODE=cont`: 105 → 20 lỗi (ANT.4.M5 17, M6 2, M7 1). Probe `ant_probe7.tcl` map 20 điểm về 16 net tín hiệu. Mỗi net có 1–2 tải và một đoạn dây 96–182 µm trên M5/M6/M7. Giá trị rdb: ratio 478–702 với gate 0.0162 µm².
+  - `06v_viafix.tcl`: mỗi net được chèn 1 `BUFX2` (`ANTBUF_n`) ở giữa đường bằng `eco_add_repeater -relative_distance_to_sink 0.5`. Net nhiều tải không dùng được cách này (`IMPOPT-3135 ... supported only for one-sink nets`), nên dùng `-location` tại trung điểm giữa driver và trọng tâm các tải. Sau đó `delete_routes` cả hai nửa net rồi `route_eco`.
+  - Trong lúc sửa gặp 2 lỗi của chính script, cả hai đều bị cổng chặn:
+    1. Đếm `get_db insts ANTBUF*` ra 0 vì tên có hierarchy (`u_csr/ANTBUF_4`). Sửa: lọc theo `-if {.base_name == ANTBUF_*}`.
+    2. Số thứ tự `ANTBUF_n` tiếp tục từ các lần chạy 06v trước, và cổng chỉ đếm các buffer mới.
+  - Route lại sinh 3 điểm `VIAk.X.3_VIAk.X.4` mới trên 2 net (`u_csr/ANTNET_15`, `u_csr/FE_OFN3433_n_379`), đã sửa bằng vòng 06v tiếp theo (L-38).
+- **Bằng chứng.**
+  - `pvs/ant_dbg/m4.rdb`, `pvs/ant_dbg/r_SDFFQX1HVT/c.db`, `logs/ant_probe7.log`.
+  - `logs/06v_viafix.log6`: `ANTFIX_BUFFERS = 16`. `logs/06v_viafix.log7`: `VIAFIX_POINTS = 3`, `VIAFIX_GATE drc=0 conn_problems=0 antenna=0 invx6lvt=0`.
+  - `logs/chain_l45.out`: `pvs/ant_cont` **0 lỗi**. Deck PDK còn 93 lỗi (ANT.4.M4 58, M5 16, ANT.5.V3 19), tất cả là dạng chân CK bị coi là diode nêu trên.
+- **Waiver W-ANT-1** (người dùng duyệt ngày 2026-12-25).
+  - *Phạm vi:* 93 lỗi của deck PDK `pvlAnt.rul` trên GDS `chain_l45`: ANT.4.M4 58, ANT.4.M5 16, ANT.5.V3 19. Danh sách điểm nằm trong `pvs/ant/ant_pts.txt`.
+  - *Lý do:* deck coi hình M1 chỉ nằm đè lên diffusion (không có contact) là diode. Hình M1 đó (ví dụ `PIN CK` của `SDFFQX1HVT`) bị loại, nên gate của nó mất khỏi mẫu số. Trên cùng net, M4 là 23.736 µm² ở cả hai tool, nhưng gate PVS chỉ đếm được 0.0324 µm², còn Innovus đếm 1.8918 µm².
+  - *Điều kiện:* cùng GDS phải có 0 lỗi ở cả Innovus `check_antenna` và PVS `DIODE=cont` (deck PDK chỉ đổi định nghĩa `metal1_with_diode` sang `cont_diode`, ngưỡng giữ nguyên).
+  - *Giới hạn:* `DIODE=cont` là định nghĩa do dự án tự sửa, không phải deck foundry. Ở tapeout thật, foundry phải xác nhận định nghĩa này. Mọi lần chạy sau phải báo cả hai con số: deck PDK và `DIODE=cont`.
+
 ## L-42. PVS LVS: netlist v2 có phân cấp, công thức v1 chỉ giữ module `sa_top` (đã sửa)
 
 - **Hiện tượng.** Lần LVS đầu trên `p3p4_u60_mvt` (`pvs/lvs/pvs_lvs.log`, 231 s): `ERROR (NVN-14000): Instance master 'sa_core_N8_DW8_ACC_W19_OUT_W32_CFG_W434' in cell 'sa_top' could not be found.` Kết quả `Run Result : LVS ABORT`, `[ERROR] Comparison Aborted`. Phần extraction vẫn sạch.
@@ -655,7 +685,29 @@ Thực hiện ngày 2026-12-23. Log nằm ở `~/s0_tooltest` (ngoài repo).
   - Timing (`reports/finish/timing`): setup WNS +0.018 ns, hold WNS +0.015 ns, TNS 0, max_tran/max_cap/max_fanout 0. Power vectorless 11.926 mW.
   - PVS DRC trước fill: 14 lỗi, chỉ density (METAL1..11.D.1, OXIDE.D.1/D.2), 0 lỗi Vt, `VIASTACK_POINTS 0`. Sau fill (`pvs/drc_postfill`): **2 lỗi, chỉ `OXIDE.D.1` / `OXIDE.D.2`**.
   - PVS LVS (318 s): **`Run Result : MATCH`**, `ERC Results: Empty`, 505,826 device, 176,207 net, 498 pin.
-- **Còn mở.** PVS antenna vẫn còn 105 lỗi (ANT.4.M4 59, M5 21, M6 2, M7 1, ANT.5.V3 22), xem L-41. `OXIDE.D.*` là density lớp oxide, fill metal không sửa được, cần quyết định waiver.
+- **Còn mở.** PVS antenna vẫn còn 105 lỗi (ANT.4.M4 59, M5 21, M6 2, M7 1, ANT.5.V3 22), xem L-41. `OXIDE.D.*` là density lớp oxide, fill metal không sửa được: xem L-45.
+
+## L-45. Mật độ Oxide 19.3 % (OXIDE.D.1/D.2): fill bằng DECAP2, và 3 lỗi phát sinh khi chèn DECAP sau route (đã sửa)
+
+- **Hiện tượng.**
+  - Sau L-44, PVS DRC sau fill còn đúng 2 lỗi: `OXIDE.D.1` (toàn chip phải > 30 % và < 80 %) và `OXIDE.D.2` (cửa sổ 300 × 300 µm, bước 150 µm, phải > 25 % và < 75 %).
+  - Rule đo riêng (`density Oxide ... -rdb`, `pvs/ox_dbg`): toàn chip **19.35 %** (67417 / 348495 µm²), các cửa sổ 19.3–24.7 %. Poly 6.6 %.
+- **Nguyên nhân.**
+  - FILL1..FILL64 chỉ có Oxide ở 2 dải rail.
+  - Deck fill của PDK (`pvlFILL.rul`) chỉ sinh metal, không sinh Oxide.
+- **Cách sửa (`07_finish.tcl`).**
+  - Thư viện có DECAP2..DECAP10. DECAP2 rộng 0.4 µm, có 0.41 µm² Oxide (khoảng 60 % diện tích cell), không có Vt implant, và có trong CDL.
+  - `addFiller` chạy 2 lượt: `-cell DECAP2 -prefix DECAP`, sau đó FILL64..FILL1. Tiếp theo là `connect_global_net` VDD/VSS.
+  - Trên đường đi gặp 3 lỗi, mỗi lỗi một lần chạy:
+    1. **DECAP3..10:** lần đầu cho DECAP10..2 cùng lúc, `FINISH_GATE drc=5568`, toàn là `EndOfLine Spacing` Metal1. Probe `decap_probe.tcl` cho thấy DECAP3..10 vi phạm ngay bên trong cell (ví dụ DECAP3 có 1852 lỗi trong cell và 579 lỗi với dây), còn DECAP2 có 0 lỗi trên 10994 instance. Sửa: chỉ dùng DECAP2.
+    2. **DECAP2 sau route:** `drc=54447`, gồm 42047 `Metal Short` và 11526 `ParallelRunLength Spacing` giữa dây M1 của tín hiệu và chân VDD/VSS bên trong DECAP2. `-doDRC` không chặn được. Xóa dần theo report DRC thì hội tụ chậm (8 vòng vẫn còn 743, `decap_probe2.tcl`). Sửa: xóa theo hình học mọi DECAP2 có dây M1 nằm trong bbox ± 0.1 µm, làm một lần (`DECAP_M1_CONFLICT = 20388` trên 245830). `check_drc` = 0 (`decap_probe3.tcl`).
+    3. **`OXIDE.SP.3`** (N+ active cách P+ active ≥ 0.1 µm): ≥ 1000 lỗi. Probe `oxsp_probe.tcl` cho thấy cả 1000 điểm đều là DECAP2 nằm sát một std cell (NAND2X1* 539, INVX* 344, AOI21X1* 96, ...), không có cặp DECAP2–DECAP2 nào. Sửa: xóa DECAP2 nếu ô bên trái hoặc bên phải là cell khác DECAP2 (`DECAP_STDCELL_ABUT = 25908`). Lượt FILL lấp vào chỗ trống.
+- **Bằng chứng** (`logs/chain_l45.out`, `logs/07_finish.log12`, 529 s).
+  - `DECAPS = 199534`, `FILLERS = 71528`.
+  - `FINISH_GATE drc=0 conn_problems=0 pg_problems=0 antenna=0 oai32x1=0 invx6lvt=0 foreign=0 vt_fill1_gaps=0`.
+  - Setup WNS +0.014 ns, hold WNS +0.007 ns, TNS 0. Công suất vectorless 11.933 mW (leakage 0.0106 mW, trước khi có DECAP là 0.0083 mW).
+  - PVS DRC trước fill 10 lỗi (METAL2..11.D.1, đều là density sẽ được fill), `VIASTACK_POINTS 0`. **PVS DRC sau fill: 0 lỗi.**
+  - PVS LVS (508 s): **`MATCH`**, ERC rỗng, 505,892 device, 176,239 net (DECAP được so như device thật).
 
 ## Các ghi nhận nhỏ khi review floorplan (đã sửa trong script, không ảnh hưởng kết quả)
 
@@ -683,6 +735,7 @@ Thực hiện ngày 2026-12-23. Log nằm ở `~/s0_tooltest` (ngoài repo).
 | PVS DRC + L-38/L-39 | Clock hạ xuống M3–M5, NDR `min_cut 2`, stage 06v (31 net signal tối đa M5) + opt DRV. Bản cuối: Innovus DRC/open/antenna/DRV 0, setup +0.015 ns, hold +0.007 ns, skew clk 0.169 ns, clock 0.828 mW, total 12.015 mW, 59094 std cell. PVS DRC trước fill: **14** lỗi, chỉ density (METAL1..11.D.1, OXIDE.D.1/D.2), 0 lỗi via stack |
 | PVS LVS (L-42, L-43) | Netlist PG 258 module (bỏ 181 stub), 2 module CG rỗng đưa vào `lvs_delete_cell`. GDS stream lại bằng stage 07s với LEF LVT/HVT đã sửa FOREIGN. **LVS MATCH**: 510,190 device, 178,389 net, 498 pin, ERC rỗng, 343 s |
 | PVS DRC + LVS có lớp Vt (L-44) | 06v: 4 `INVX6LVT` thành `INVX6`, 6 điểm via stack. 07: 5245 `FILL1LVT` + 418 `FILL1HVT` ở khe cùng Vt. Setup +0.018 / hold +0.015 ns, DRV 0, 11.926 mW, 57977 std cell / 161576.874 µm². PVS DRC trước fill 14 (density), **sau fill 2 (`OXIDE.D.1/D.2`)**, 0 lỗi Vt và via stack. **LVS MATCH**: 505,826 device, 176,207 net, 498 pin. Antenna PVS 105 (L-41, còn mở) |
+| Signoff PVS sạch (L-41, L-45) | 06v: 16 `ANTBUF` (BUFX2) trên các net antenna, thêm 1 vòng sửa 3 điểm via stack. 07: 199534 DECAP2 làm fill Oxide. Setup +0.014 / hold +0.007 ns, 11.933 mW, 57993 std cell / 161604.234 µm². **PVS DRC sau fill 0 lỗi**. Antenna `DIODE=cont` **0** (deck PDK 93, waiver W-ANT-1, L-41). **LVS MATCH**: 505,892 device, 176,239 net |
 
 ## S4: kết quả trên netlist chốt `s4a_p3p4` (3.4 ns, PLE rcworst)
 
