@@ -34,3 +34,4 @@ report_analysis_summary
 | 2 | `08t_tempus.log1` | `TCLCMD-1048` khi `set_propagated_clock` |
 | 3 | `08t_tempus.log2` | mmmc.tcl + SDC gốc: hold in2reg −0.122 ns ở SS_RCB (`reports/signoff/08t_sdc`) |
 | 4 | `08t_tempus.log3/4` | viewDefinition.tcl của DB: **setup −0.058 ns / TNS −0.660 / 32 endpoint**, hold +0.006 ns, max_tran 223 pin −0.002 ns, glitch 0, SPEF 100 % net thật |
+| 5 (S6c, `chain_s6d`) | `08t_tempus.log6`, 240 s | **setup +0.010 ns / TNS 0**, hold +0.009 (SCAN) … +0.206 ns (SS_RCB), `all_violators` trống, glitch 0, recovery +1.675 / removal +0.033 ns |

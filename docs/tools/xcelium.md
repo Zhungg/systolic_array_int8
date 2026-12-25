@@ -85,3 +85,36 @@ xrun -q -elaborate -top sa_top -f files.f -l xrun.log     # trong tb/v2/run_lint
   - TCF `duration` 4.6053e+09 fs, tương đương 1354.5 cycle.
   - `a_valid` có xác suất 0.756.
   - File: `tb/v2/work_gls/s4a_p3p4_t3.4/t_power_s1.tcf`.
+
+## S7c: GLS có SDF trên netlist sau route (L-52, L-53)
+
+- **Netlist / SDF:** `physical_design/v2_runs/p3p4_u60_mvt/results/sa_top_postroute.v` cùng `sa_top_signoff_{slow,fast}.sdf` (08q).
+- **Model cell:** `gsclib045` + `_lvt` + `_hvt`, file `{slow,fast}_vdd1v0_basicCells*.v`. Nạp như source thường, không dùng `-v`, vì 3 file dùng chung include guard của UDP (L-52).
+- **TB:**
+  - `TB_DLY=0.5`: nằm giữa `set_input_delay -min 0.34` và `-max 0.68`.
+  - `GLS_SDF`: `TRST` = 1 ns cho `t_test_mode`.
+- **Lệnh:**
+  ```bash
+  PD_TAG=p3p4_u60_mvt SDF_CORNER=slow TB_TCLK=3.4 TB_DLY=0.5 PLUSARGS="+RATIO=294" \
+      TESTS="t_smoke ... t_test_mode t_power" bash tb/v2/run_gls.sh          # rồi SDF_CORNER=fast
+  PD_TAG=p3p4_u60_mvt SDF_CORNER=slow TB_TCLK=3.4 TB_DLY=0.5 PLUSARGS="+RATIO=294" TESTS=t_power VCD=1 bash tb/v2/run_gls.sh
+  # bên trong:
+  xmsdfc sa_top_signoff_slow.sdf -output sa_top.sdf.X -logfile logs/xmsdfc.log
+  # sdf.cmd: COMPILED_SDF_FILE = "sa_top.sdf.X", SCOPE = tb_sa_top.dut, LOG_FILE = "logs/sdf_annotate.log";
+  xrun -64bit -sv -timescale 1ns/1ps -define GLS -define TB_TCLK=3.4 -define TB_DLY=0.5 \
+       -tfile tb/v2/gls_sync.tfile -define GLS_SDF -sdf_cmd_file sdf.cmd -access +r -top tb_sa_top \
+       <3 file .v của cell> sa_top_postroute.v tb/v2/sa_tb_pkg.sv tb/v2/tb_sa_top.sv \
+       -elaborate -snapshot gls -xmlibdirname xcelium.d -l logs/elab.log
+  # VCD=1: -input run_t_power_s1.tcl
+  #   database -open dut_vcd -vcd -into t_power_s1.vcd
+  #   probe -create tb_sa_top.dut -depth all -all -database dut_vcd
+  #   run
+  #   exit
+  ```
+- **`gls_sync.tfile`:** `PATH tb_sa_top.dut.<sync>.\sync_ff1_reg[0]  -tcheck` cho 10 flop đầu của các bộ đồng bộ (L-53).
+
+| Lần | Kết quả |
+|---|---|
+| 1 (`chain_gls_fail1.out`) | `xmelab *E,CUVMUR ... 'altos_latch' is unresolved`, 169 instance |
+| 2 (`chain_gls_run2.out`) | 12/14 mỗi corner: `t_postproc_sweep` `*E,TRNULLID`, `t_test_mode` ERROR reset |
+| 3 (`chain_gls.out`) | **slow 14/14, fast 14/14 PASS**; VCD `t_power_s1.vcd` dài 4608.7 ns |

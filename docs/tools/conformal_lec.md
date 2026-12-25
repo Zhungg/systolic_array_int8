@@ -47,3 +47,31 @@ lec -xl -nogui -dofile outputs/fv_map_to_final.do </dev/null > equivalence_check
 |---|---|---|
 | `rtl_to_final.do` | 1036 s | `Hierarchical compare : Equivalent`, `Total Equivalent modules = 78`, `Not-mapped DFF/DLAT is detected: no`, `LEC Comparison PASS` |
 | `fv_map_to_final.do` | 69 s | 9050/9050 Equivalent (294 PO + 8756 DFF), `0 Non-equivalent point(s) reported`, `6. Compare Results: PASS` |
+
+## S7f: LEC netlist sau route so với netlist Genus (L-55)
+
+```bash
+RUN_TAG=p3p4_u60_mvt bash equivalence_checking/v2/run_lec_pnr.sh
+# bên trong (thư mục equivalence_checking/v2/work/pnr_p3p4_u60_mvt):
+sed "s/test_cell (LVT)/test_cell ()/" physical_design/v2_libs/slow_vdd1v0_basicCells_lvt.lib > slow_vdd1v0_basicCells_lvt_lec.lib   # và hvt
+lec -xl -nogui -dofile equivalence_checking/v2/pnr_to_syn.do </dev/null > lec.console 2>&1
+```
+
+Nội dung `pnr_to_syn.do` (đường dẫn truyền qua biến môi trường):
+
+```
+read library -liberty -both $LIB_SVT $LIB_LVT $LIB_HVT
+read design -verilog95 -golden  -root sa_top $NET_SYN      // synthesis/v2_runs/s4a_p3p4/outputs/sa_top_v2_dft.v
+read design -verilog95 -revised -root sa_top $NET_PNR      // results/sa_top_postroute.v
+set flatten model -seq_constant ; set flatten model -seq_constant_x_to 0 ; set flatten model -gated_clock
+add pin constraints 0 scan_en -both ; add pin constraints 0 test_mode -both
+add ignored outputs scan_out_0 ... scan_out_8 -both
+set system mode lec ; add compared points -all ; compare
+report compare data -summary ; report verification
+```
+
+| Lần | Kết quả |
+|---|---|
+| 1 | `not found: .../synthesis/v2_runs/p3p4_u60_mvt/...` (do `flow_config.sh` gán `SYN_TAG`) |
+| 2 | `PARSE_ERROR ... syntax error near token 'LVT'` (liberty LVT) |
+| 3 | 27 s, **9050/9050 Equivalent** (294 PO + 8756 DFF), `6. Compare Results: PASS`; unmapped chỉ có latch ICG unreachable (171 / 169) |

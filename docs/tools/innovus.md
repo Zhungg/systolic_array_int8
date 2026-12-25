@@ -817,3 +817,63 @@ time_design -post_route -expanded_views ... ; time_design -post_route -hold -exp
 ```
 
 Kết quả: `logs/08q_quantus.log1`, 397 s. Setup −0.063 ns (26 path), hold +0.008 ns, max_tran 6 net.
+
+## S6c: opt sau route trên RC signoff (`06s_signoff_opt.tcl`, L-48, L-49)
+
+```bash
+# chain_s6d: 06v (antenna 7 net) -> 06s -> 07 -> PVS -> 08q -> 08t
+RUN_TAG=p3p4_u60_mvt VT=multi bash physical_design/v2/run_pnr_v2.sh 06v 06s 07
+```
+
+```tcl
+read_db $DB(route) -lef_files [lef_list] ; apply_dont_use
+set_db design_flow_effort extreme
+set_db route_design_with_timing_driven true ; set_db route_design_with_si_driven true
+set_db route_detail_use_multi_cut_via_effort high ; set_db route_detail_fix_antenna true
+set_db opt_hold_target_slack 0.03
+set_db opt_setup_target_slack 0.03                          ;# lượt 1 = 0: Tempus -0.018 ns
+set_db extract_rc_engine post_route ; set_db extract_rc_effort_level signoff
+set_db extract_rc_coupled true ; set_db extract_rc_lef_tech_file_map physical_design/v2/qrc_layer.map
+time_design -post_route -expanded_views ... ; time_design -post_route -hold -expanded_views ...   ;# before
+opt_design -post_route -setup -hold -report_dir reports/route/06s/opt -report_prefix sa_06s
+route_eco -fix_drc                                           ;# tối đa 3 vòng, tới khi check_drc = 0
+check_drc ; check_connectivity -type regular ; check_antenna ; check_place
+write_db $DB(route)                                          ;# cài đặt extraction signoff lưu trong DB: 07 cũng tính trên RC signoff
+# 06v: đánh số ANTBUF_n tiếp từ chỉ số lớn nhất (L-49)
+regexp {ANTBUF_(\d+)$} [get_db $o .base_name] -> k
+```
+
+| Lần | Log | Kết quả |
+|---|---|---|
+| 06s lượt 1 (target setup 0) | `06s_signoff_opt.log` | setup −0.063 → +0.006 ns, sau 07 −0.006 ns; Tempus −0.018 ns |
+| 06v | `06v_viafix.log8` | `IMPOPT-6218 Instance 'u_csr/ANTBUF_8' already exists`, cổng chặn |
+| 06v | `06v_viafix.log9`, 774 s | `ANTFIX_BUFFERS = 7`, cổng sạch |
+| 06s lượt 2 | `06s_signoff_opt.log1`, 2573 s | setup +0.032 ns, hold +0.013 ns, `SIGNOFF_OPT_GATE drc=0 conn_problems=0 antenna=0 invx6lvt=0` |
+| 07 | `07_finish.log14`, 912 s | setup +0.031 / hold +0.013 ns, DRV 0, 58308 cell, 162136.728 µm² |
+
+08q thêm SDF signoff cho GLS (`08q_quantus.log3`):
+
+```tcl
+write_sdf results/sa_top_signoff_slow.sdf -max_view FUNC_SETUP_VIEW -min_view FUNC_SETUP_VIEW -typical_view FUNC_SETUP_VIEW \
+    -target_application verilog -interconnect all -recompute_delay_calc
+write_sdf results/sa_top_signoff_fast.sdf -max_view FUNC_HOLD_VIEW  -min_view FUNC_HOLD_VIEW  -typical_view FUNC_HOLD_VIEW  ...
+```
+
+## S7g: signal EM (`08e_signal_em.tcl`)
+
+```bash
+RUN_TAG=p3p4_u60_mvt VT=multi CLK_PERIOD=3.4 bash physical_design/v2/run_pnr_v2.sh 08e
+```
+
+```tcl
+read_db $DB(final)
+set_default_switching_activity -input_activity 0.2 -period $::env(CLK_PERIOD)
+propagate_activity -set_net_frequency true
+set_db check_ac_limit_ict_em_models [em_ict_file $GPDK/ict/GPDK045_rcworst.ict voltus/GPDK045_rcworst_em.ict]   ;# ICT chỉ có em_model (L-54)
+set_db check_ac_limit_use_qrc_tech true
+set_db check_ac_limit_em_temperature 125
+set_db check_ac_limit_out_file reports/em/signal_em.rpt
+check_ac_limits
+```
+
+Kết quả: `logs/08e_signal_em.log`, 246 s, `A total of 0 AC Limit violations`. Phân tích 64083 net, bỏ qua 4790 net (xem `reports/em/signal_em.rpt.skipped_nets`). `help check_ac_limits` khi chưa có design chỉ in ra `-help`.
