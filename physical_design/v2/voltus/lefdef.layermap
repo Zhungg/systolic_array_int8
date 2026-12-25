@@ -1,0 +1,24 @@
+# LEF layer -> gpdk045 qrcTechFile layer for Voltus PGV generation
+# (Voltus syntax: <type> <qrc tech layer> lefdef <LEF layer>; layers as in ../qrc_layer.map,
+# except the via names: the qrcTechFile spells them Via1..Via9, VOLTUS_LGEN-3228 with via1)
+metal metal1_conn lefdef Metal1
+via   Via1 lefdef Via1
+metal metal2_conn lefdef Metal2
+via   Via2 lefdef Via2
+metal metal3_conn lefdef Metal3
+via   Via3 lefdef Via3
+metal metal4_conn lefdef Metal4
+via   Via4 lefdef Via4
+metal metal5_conn lefdef Metal5
+via   Via5 lefdef Via5
+metal metal6_conn lefdef Metal6
+via   Via6 lefdef Via6
+metal metal7_conn lefdef Metal7
+via   Via7 lefdef Via7
+metal metal8_conn lefdef Metal8
+via   Via8 lefdef Via8
+metal metal9_conn lefdef Metal9
+via   Via9 lefdef Via9
+metal metal10_conn lefdef Metal10
+via   via10_nocap lefdef Via10
+metal metal11_conn lefdef Metal11

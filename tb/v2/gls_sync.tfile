@@ -1,0 +1,16 @@
+// gls_sync.tfile - Xcelium timing file for the timed GLS (S7c, run_gls.sh PD_TAG=..)
+// Timing checks off on the first flop of every 2-FF synchronizer: its D comes
+// from the other clock domain (clk <-> PCLK are asynchronous, or the async
+// reset pin), so setup/hold/recovery violations are expected there and the
+// cell model would drive X (notifier) into the second flop. Everything else
+// keeps its timing checks. Names: routed netlist sa_top_postroute.v.
+PATH tb_sa_top.dut.u_core.u_sync_cfg_req.\sync_ff1_reg[0]  -tcheck
+PATH tb_sa_top.dut.u_core.u_sync_cmd_req.\sync_ff1_reg[0]  -tcheck
+PATH tb_sa_top.dut.u_core.u_sync_enable.\sync_ff1_reg[0]  -tcheck
+PATH tb_sa_top.dut.u_csr.u_sync_busy.\sync_ff1_reg[0]  -tcheck
+PATH tb_sa_top.dut.u_csr.u_sync_cfg_ack.\sync_ff1_reg[0]  -tcheck
+PATH tb_sa_top.dut.u_csr.u_sync_cmd_ack.\sync_ff1_reg[0]  -tcheck
+PATH tb_sa_top.dut.u_csr.u_sync_err.\sync_ff1_reg[0]  -tcheck
+PATH tb_sa_top.dut.u_csr.u_sync_err.\sync_ff1_reg[1]  -tcheck
+PATH tb_sa_top.dut.u_rst_apb.rst_ff1_reg -tcheck
+PATH tb_sa_top.dut.u_rst_core.rst_ff1_reg -tcheck

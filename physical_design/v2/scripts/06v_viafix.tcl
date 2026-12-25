@@ -83,7 +83,10 @@ set fo [open [file join $R antfix_nets.txt] w]; puts $fo [join $anets "\n"]; clo
 # with more sinks get the buffer at the middle of driver and sink centroid
 # numbering goes on from the ANTBUF_* of earlier 06v runs (names unique)
 set old [get_db insts -if {.base_name == ANTBUF_*}]   ;# hierarchical names: u_csr/ANTBUF_4
-set i [llength $old]
+# from the highest index, not the count: opt can delete an ANTBUF (06s run:
+# 6 left with ANTBUF_8 and ANTBUF_10 among them, IMPOPT-6218 name exists)
+set i 0
+foreach o $old { if {[regexp {ANTBUF_(\d+)$} [get_db $o .base_name] -> k] && $k > $i} { set i $k } }
 foreach n $anets {
     set ld [get_db net:$n .loads]
     set opt [list -relative_distance_to_sink 0.5]

@@ -740,8 +740,168 @@ Thực hiện ngày 2026-12-23. Log nằm ở `~/s0_tooltest` (ngoài repo).
 
 - Tempus: SPEF gắn đủ cho 64089/64089 net thật (100 %). Phần không gắn gồm 2239 net assign, 2184 net floating 0-term và 24 net 1-term. Glitch: 0 net lỗi ở cả 8 view. Recovery +1.676 ns, removal +0.033 ns. `SCAN_SETUP_VIEW` +43.88 ns.
 - Path xấu nhất: `u_core/cfg_reg[299]/CK` đến `u_core/g_pp[2].u_pp/pl_q_reg[41]/D`, data path 2.848 ns. Path đi qua `cfg_reg` (fanout 97) → `BUFX2LVT` fanout 50 → `INVX3LVT` fanout 51 → cây cộng `g_pp`.
-- Kết luận: RC signoff chậm hơn TQuantus đủ để làm âm setup khoảng 60–70 ps. Chưa sửa.
+- Kết luận: RC signoff chậm hơn TQuantus đủ để làm âm setup khoảng 60–70 ps. Đã sửa bằng opt trên RC signoff, xem L-48 và S6c.
 - PBA (`report_timing -retime path_slew_propagation`) chưa dùng được: chạy theo view với `-max_slack 0.05` thì báo `No constrained timing paths with given description found`. Chưa rõ nguyên nhân, nên số signoff đang lấy theo GBA.
+
+## L-48. Setup âm trên RC signoff: post-route opt với Quantus signoff, lượt 1 thiếu margin (đã sửa)
+
+- **Hiện tượng.**
+  - S6: Tempus SI setup −0.058 ns (32 endpoint reg2reg). 06/06v tối ưu trên TQuantus (`extract_rc_effort_level medium`), nhanh hơn RC signoff khoảng 60–70 ps.
+  - Lượt 1 của stage mới `06s_signoff_opt.tcl` (target setup 0, hold 0.03): Innovus RC signoff −0.063 → +0.006 ns, sau 07 còn −0.006 ns (1 path). Tempus SI (08t) **−0.018 ns, TNS −0.066 ns, 5 endpoint reg2reg**, hold +0.021 ns.
+- **Nguyên nhân.**
+  - Target setup 0: opt dừng ngay khi slack ≥ 0. Fill và DECAP ở 07 thêm coupling, Tempus SI bi quan hơn Innovus khoảng 12 ps, nên margin 0 không đủ.
+- **Cách sửa (`06s_signoff_opt.tcl`).**
+  - `read_db sa_06_route.enc`, cùng cài đặt extraction với 08q: `extract_rc_engine post_route`, `extract_rc_effort_level signoff`, `extract_rc_coupled true`, `extract_rc_lef_tech_file_map qrc_layer.map` (L-46). Cài đặt này lưu trong DB nên 07 cũng tính timing trên RC signoff.
+  - `opt_design -post_route -setup -hold` với `opt_hold_target_slack 0.03`, **`opt_setup_target_slack 0.03`** (thêm ở lượt 2), rồi `route_eco -fix_drc`, các check và cổng `SIGNOFF_OPT_GATE`.
+  - Chuỗi `chain_s6d`: 06v → 06s → 07 → PVS → 08q → 08t.
+- **Bằng chứng (lượt 2, `logs/chain_s6d.out`).**
+  - `logs/06s_signoff_opt.log1` (2573 s): setup +0.006 → **+0.032 ns**, hold +0.023 → +0.013 ns, TNS 0. `SIGNOFF_OPT_GATE drc=0 conn_problems=0 antenna=0 invx6lvt=0`.
+  - `logs/07_finish.log14` (912 s): setup **+0.031 ns**, hold **+0.013 ns**, TNS 0, DRV 0. `FINISH_GATE drc=0 ... vt_fill1_gaps=0`.
+  - `logs/08t_tempus.log6`: Tempus SI setup **+0.010 ns**, hold ≥ +0.009 ns ở cả 6 view, `all_violators.rpt` trống. Chi tiết ở S6c.
+  - Đổi lại: hold chỉ còn +13 ps (Innovus), không đạt target 30 ps. Tool lấy bớt margin hold để bù cho setup.
+
+## L-49. 06v: `IMPOPT-6218` tên `ANTBUF_n` trùng sau khi opt xóa buffer (đã sửa)
+
+- **Hiện tượng.** Lần chạy đầu của `chain_s6d`, `logs/06v_viafix.log8`: `Instance 'u_csr/ANTBUF_8' already exists` (`IMPOPT-6218`). Cổng chặn: `06v_viafix: 5 antenna buffers for 7 nets`. DB không bị ghi vì lỗi xảy ra trước `write_db`.
+- **Nguyên nhân.** Chỉ số buffer mới bắt đầu từ *số lượng* `ANTBUF_*` đang có. Sau 06s lượt 1, opt đã xóa một số buffer: còn 6 cái nhưng chỉ số không liên tục, trong đó có `ANTBUF_8` và `ANTBUF_10`. Đếm từ 6 nên tên số 8 bị trùng.
+- **Cách sửa.** `06v_viafix.tcl` bắt đầu đánh số từ chỉ số lớn nhất: `regexp {ANTBUF_(\d+)$}` trên `.base_name` của các buffer cũ.
+- **Bằng chứng.** `logs/06v_viafix.log9` (774 s): `ANTFIX_BUFFERS = 7 (earlier runs: 6)`, `VIAFIX_GATE drc=0 conn_problems=0 antenna=0 invx6lvt=0`.
+
+## L-50. Voltus PGV: tên via trong layermap (`VOLTUS_LGEN-3228`) và 2 lỗi khi đọc DB Innovus (đã sửa)
+
+- **Hiện tượng.**
+  - `09p_pgv.tcl` lần 1 báo `VOLTUS_LGEN-3228` với layermap ghi `via1`.
+  - Voltus `read_db` DB Innovus in 2 dòng `**ERROR`: `IMPSYT-6790` (`root.init` không nạp được) và `IMPTCM-48` (lệnh chỉ có trong Innovus, `setFPlanMode -extraRowPattern`). Cổng `**ERROR` của `run_pnr_v2.sh` vì thế đánh fail stage 09p dù log có `STAGE_09p_PGV_DONE`.
+- **Nguyên nhân.**
+  - Layermap của Voltus có dạng `<type> <tên lớp qrc> lefdef <tên lớp LEF>`. qrcTechFile đặt tên via là `Via1`..`Via9` và `via10_nocap`, khác với layermap Quantus của Innovus (L-46, `via1`..`via9`).
+  - Hai lỗi kia là phần thiết lập riêng của Innovus lưu trong DB, Voltus không có. Kết quả không đổi.
+- **Cách sửa.**
+  - `physical_design/v2/voltus/lefdef.layermap`: `metal metalN_conn lefdef MetalN`, `via ViaN lefdef ViaN` (N = 1..9), `via via10_nocap lefdef Via10`.
+  - `run_pnr_v2.sh`: với stage `09*`, cổng `**ERROR` chỉ bỏ qua đúng 2 mẫu `IMPSYT-6790.*root\.init` và `IMPTCM-48.*extraRowPattern`. Đã thử 3 trường hợp: lỗi thật vẫn fail, 2 lỗi trên thì pass, stage khác 09 vẫn fail.
+- **Bằng chứng.** `logs/09p_pgv.log` (lần 1): `VOLTUS_LGEN-3228`. `logs/09p_pgv.log1`: `STAGE_09p_PGV_DONE`, ghi ra `voltus/pgv/techonly` và `voltus/pgv/stdcells` (186 cell). Ví dụ ADDFX1 có cap 2.82 fF.
+- **Giới hạn.** Thư viện stdcell chỉ có view **Early**: EM và IR dùng lại Early, vì CDL của PDK không có tọa độ device.
+
+## L-51. Antenna (`DIODE=cont`) và 1 stacked via còn lại sau lượt 2 (ghi nhận: sạch ở Innovus, không sửa)
+
+- **Hiện tượng (GDS `chain_s6d`).**
+  - PVS antenna `DIODE=cont` (`pvs/ant_cont/ant_pts.txt`): **12 lỗi**, ANT.4.M4 3, ANT.4.M5 9. Lượt 1 cũng có 12 lỗi (ANT.4.M5). 3 điểm trùng đúng tọa độ với lượt 1, các điểm khác nằm gần đó (vùng `u_csr`).
+  - PVS DRC trước và sau fill: **1 điểm** `VIAk.X.3_VIAk.X.4` / `_2` ở (413.260, 206.585). Lượt 1 có 0 điểm.
+  - Innovus `check_antenna` và `check_drc` trên cùng DB đều báo 0.
+- **Nguyên nhân (đã biết một phần).**
+  - Sau L-45/L-41, `chain_l45` có 0 lỗi `DIODE=cont`. 06s route lại các net để sửa timing (`route_eco` sau `opt_design`), làm xuất hiện lại các đoạn dây dài trên một lớp: 12 điểm ở lượt 1. 06v lượt 2 chèn 7 `ANTBUF` cho 7 net đó, nhưng 06s chạy ngay sau lại route tiếp.
+  - Innovus không thấy lỗi vì tính bảo vệ của diffusion phía driver, deck thì không (L-41). Chưa map 12 điểm mới về net, nên chưa biết đây là net cũ hay net mới.
+  - Lỗi via stack cùng loại với L-38. Innovus không biết rule này.
+- **Quyết định (người dùng, 2026-12-25).** Giữ layout `chain_s6d` (timing signoff sạch), ghi 12 điểm `DIODE=cont` và 1 điểm via stack là hạn chế còn lại, rồi chuyển sang GLS có SDF và Voltus. Nếu sửa sau thì chạy 06v → 07 → PVS → 08q → 08t, **không** chạy 06s, và kiểm tra lại Tempus vì setup chỉ còn +10 ps.
+- **Chốt (người dùng, 2026-12-25).**
+  - Ghi nhận là **sạch ở Innovus**: `check_antenna` 0, `check_drc` 0 (`FINISH_GATE drc=0 ... antenna=0`). 13 điểm còn lại chỉ có ở deck PVS và không được sửa.
+  - Hai mục tiêu chưa đạt cũng được chấp nhận: hold +13 ps theo Innovus (mục tiêu 30 ps) và setup Tempus +10 ps.
+- **Bằng chứng.** `pvs/ant_cont/result.sum`: `ANT.4.M4 Total Result 3`, `ANT.4.M5 Total Result 9`. `pvs/drc_postfill/result.sum`: `VIAk.X.3_VIAk.X.4 Total Result 1`, `VIAk.X.3_VIAk.X.4_2 Total Result 1`. Deck PDK `pvs/ant`: ANT.4.M4 61, ANT.4.M5 18, ANT.5.V3 19 (98 lỗi, W-ANT-1).
+
+## S6c: signoff sau opt trên RC signoff (`chain_s6d`, GDS cuối)
+
+| Engine | Setup WNS / TNS | Hold WNS | DRV |
+|---|---|---|---|
+| Innovus, Quantus `signoff` (07) | **+0.031 ns** / 0 | +0.013 ns | 0 |
+| Tempus 23.10 SI, Quantus SPEF (08t) | **+0.010 ns** / 0, `FUNC_SETUP_VIEW` | +0.014 (FUNC) / +0.015 (FF_RCW) / +0.206 (SS_RCB), +0.009 (SCAN) / +0.010 (SCAN FF_RCW) / +0.188 (SCAN SS_RCB) ns | 0 |
+
+- Tempus: `all_violators.rpt` không có vi phạm (setup, hold, clock_period, skew, pulse_width, max/min transition, cap, fanout). Glitch `DC tolerance violations = 0`. Recovery +1.675 ns, removal +0.033 ns, `SCAN_SETUP_VIEW` +43.879 ns.
+- 07 (`logs/07_finish.log14`): 58308 std cell, 162136.728 µm², Vt SVT/LVT/HVT 23294/27256/7758, `DECAPS = 198925`, `FILLERS = 71484`. Công suất vectorless 12.068 mW.
+- PVS: LVS **MATCH**. DRC sau fill 1 điểm via stack, antenna `DIODE=cont` 12 lỗi (L-51). Deck PDK antenna 98 lỗi (W-ANT-1).
+- So với S6: setup Tempus −0.058 → **+0.010 ns**, TNS −0.660 → 0.
+
+## L-52. GLS có SDF: `altos_latch` không resolve được trong model LVT/HVT (`xmelab *E,CUVMUR`) (đã sửa)
+
+- **Hiện tượng.** Lần đầu chạy `run_gls.sh PD_TAG=p3p4_u60_mvt`, elaborate hỏng ở cả slow và fast, mất 5–14 s: `xmelab: *E,CUVMUR ... instance '...RC_CGIC_INST@TLATNTSCAX6LVT<module>' of design unit 'altos_latch' is unresolved in 'slow_vdd1v0_basicCells_lvt.TLATNTSCAX6LVT:v'`. Có 169 instance, tất cả là latch của ICG LVT (`work_gls/chain_gls_fail1.out`).
+- **Nguyên nhân.**
+  - 3 file model (`gsclib045`, `_lvt`, `_hvt`) cùng định nghĩa các UDP, mỗi cái nằm trong include guard chung, ví dụ `` `ifdef _udp_def_altos_latch_ `` / `` `else `` / `` `define _udp_def_altos_latch_ `` / `primitive altos_latch`.
+  - File SVT được đọc trước nên guard đã được define, và file LVT bỏ qua định nghĩa primitive của mình.
+  - Với `-v`, xrun coi mỗi file là một library riêng, nên cell LVT không nhìn thấy `altos_latch` của file SVT.
+- **Cách sửa.** Ở chế độ SDF, `run_gls.sh` nạp 3 file như source thường, không dùng `-v`. Tất cả nằm trong một worklib, primitive được định nghĩa một lần và dùng chung. File PDK không bị sửa.
+- **Bằng chứng.** `work_gls/chain_gls_run2.out`: `elaborate rc=0 (15 s)`.
+
+## L-53. GLS có SDF: X từ flop đầu của bộ đồng bộ và các lệnh chờ 50 ps trong `t_test_mode` (đã sửa)
+
+- **Hiện tượng (lần 2, `work_gls/chain_gls_run2.out`).** Slow và fast cùng có 12/14 test PASS.
+  - `t_postproc_sweep`: `xmsim: *E,TRNULLID: NULL pointer dereference` ở `sa_tb_pkg.sv:99` (`g.bias[c]`), thời điểm 12163.5 ns, kết quả `NO RESULT`.
+  - `t_test_mode`: `ERROR test_mode: reset not bypassed`, `PRESETn assert`, `PRESETn bypass`, `rst_core_n not released after 2 edges`.
+- **Nguyên nhân.**
+  - *postproc.* Ở corner fast, ngay trước đó có hold violation `$setuphold<hold>` tại `u_core.u_sync_cfg_req.\sync_ff1_reg[0]`. Đây là flop đầu của bộ đồng bộ 2FF PCLK → clk, nên vi phạm ở chỗ này là chuyện bình thường. Notifier của model đẩy ra X, X lan tới `cfg_apply`, rồi `cur_cfg()` = `p_cfg_apply ? pend : act` với điều kiện X trả về handle null.
+  - *test_mode.* TB đổi chân reset rồi kiểm tra kết quả sau `#0.05` ns, một giả định của mô phỏng zero-delay. Có SDF thì đường reset → mux test → `rst_*_n` chậm hơn 50 ps. Xung `PRESETn` dài 0.05 ns ngắn hơn độ rộng tối thiểu của chân RN, sinh ra `$width ( negedge RN ... 0.133 : 133 PS )` ở `u_rst_apb` / `u_rst_core`.
+- **Cách sửa** (người dùng duyệt sửa TB, 2026-12-25).
+  - `tb/v2/gls_sync.tfile` (mới): `PATH ... -tcheck` cho flop đầu của 8 bộ đồng bộ, tổng 10 flop: `u_core.u_sync_{cfg_req,cmd_req,enable}`, `u_csr.u_sync_{busy,cfg_ack,cmd_ack,err[0..1]}`, `u_rst_{apb,core}.rst_ff1_reg`. Mọi flop khác vẫn giữ timing check.
+  - `run_gls.sh` ở chế độ SDF: `-tfile gls_sync.tfile -define GLS_SDF`.
+  - `tb_sa_top.sv`: `localparam real TRST` = 1.0 ns khi có `GLS_SDF`, ngược lại vẫn là 0.05 ns như cũ. Các lệnh `#0.05` trong `t_test_mode` đổi thành `#TRST`.
+- **Bằng chứng.** `work_gls/chain_gls.out` (lần 3): **slow 14/14 PASS, fast 14/14 PASS**, VCD `t_power` PASS. Xem bảng S7.
+
+## L-54. Voltus 09s/09d/09v: 5 lỗi khi chạy rail lần đầu (đã sửa)
+
+1. **`IMPDBTCL-248: 'rc_corner' is not a recognized object or attribute for object type 'delay_corner'`** (`logs/09s_static.log`).
+   - Nguyên nhân: `voltus_common.tcl` lấy RC corner của view qua `.delay_corner.rc_corner`, attribute này không tồn tại.
+   - Sửa: `read_spef` cho mọi RC corner, giống `08t_tempus.tcl`. View `FUNC_SETUP_VIEW` = `DC_SS_RCW` dùng `RC_WORST_125`.
+2. **`VOLTUS-1322: Detect missing files for rail analysis`** (`logs/09s_static.log1`, `logs/09d_dynamic.log`).
+   - Nguyên nhân: file current không nằm ở `power_output_dir`. Static ghi `static_VDD.ptiavg` cạnh `report_power -out_file`, còn dynamic ghi vào `power_output_dir`.
+   - Sửa: `rail_common` nhận danh sách thư mục và dùng thư mục đầu tiên có `<kind>_VDD.ptiavg` (`RAIL_POWER_DATA ... from ...`).
+3. **EM bị bỏ qua mà stage vẫn DONE.**
+   - Hiện tượng: log có `Error in performing EM analysis` / `Error while parsing File: .../GPDK045_rcworst.ict` / `Error: At line: 11 : syntax error, unexpected WORD` / `Near token: diffusion`. Report `J/Jmax` để trống. Dòng lỗi không có tiền tố `**ERROR` nên cổng của runner không bắt được.
+   - Nguyên nhân: `-ict_em_models` không đọc được file ICT đầy đủ.
+   - Sửa: proc `em_ict_file` sinh `voltus/GPDK045_rcworst_em.ict` gồm block `process` và 22 block `conductor`/`via` chỉ giữ `em_model`. PDK không bị sửa. `run_pnr_v2.sh` thêm cổng `^Error (in|while) ` cho các stage `09*`.
+4. **`report_power -out_file` cho ra file rỗng** ở dynamic và vector.
+   - Nguyên nhân: đường dẫn tuyệt đối bị nối vào sau `power_output_dir`: `The profiling report is being output to the file .../voltus/vector_profile//home/EDA/...`.
+   - Sửa: 09d/09v dùng tên file tương đối, rồi `file copy` sang `reports/voltus/...`.
+5. **`VOLTUS_RAIL-5073: The number of steps 1700 exceeds the limit of 1000`** (09v, `logs/09v_vector.log1`).
+   - Nguyên nhân: cửa sổ 5 chu kỳ = 17 ns, với bước 10 ps.
+   - Sửa: bước 20 ps cho cả power và rail của 09v (850 bước).
+- **Ghi nhận khác.**
+  - Có `VOLTUS_POWR-3424 Cell ... has no power pin defined in LEF/PGV` (lib không có `pg_pin`). Rail vẫn nhận đủ current: `Total Number of Current Taps: 58308` = số std cell, `Total Static Current Loaded` 13.406 mA × 0.9 V ≈ 12.07 mW, khớp với `report_power`. Grid integrity: `Missing Cell Power-Grid Views: 0`, `Physically Disconnected Instances: 0`, `Instances with Floating Power Pins: 0`, `Dropped Voltage Sources: 0`.
+  - 09d chạy trước bản sửa số 4: `reports/voltus/dynamic/power.rpt` rỗng, report thật nằm dưới `voltus/dynamic_power/home/...`. Số công suất lấy từ `logs/09d_dynamic.log1`.
+
+## S7: GLS có SDF + Voltus (bản `chain_s6d`)
+
+**GLS có SDF** (`tb/v2/run_gls.sh`, netlist `sa_top_postroute.v`, SDF signoff 08q, clk 3.4 ns, `+RATIO=294`, `TB_DLY=0.5`, seed 1)
+
+| Corner | Kết quả | Timing violation |
+|---|---|---|
+| slow | **14/14 PASS** | 543 mỗi test (601 ở `t_reset_mid`), đều trong 1–2 ns đầu mô phỏng, trước khi reset xong |
+| fast | **14/14 PASS** | 0, trừ `t_reset_mid` 12 |
+
+- Elaborate có 1002 cảnh báo. `SDFNCAP`: delay vẫn được gắn qua `assign`. `SDFNET`: check RECREM mà model cell không có.
+- VCD `t_power` (slow): `work_gls/p3p4_u60_mvt_sdf_slow_t3.4/t_power_s1.vcd`, 4608.7 ns.
+
+**Voltus 23.10** (view `FUNC_SETUP_VIEW`: slow 0.9 V, 125 °C, `RC_WORST_125`, SPEF signoff; nguồn áp giả định ở giữa mỗi cạnh core ring, 4 điểm cho mỗi net; ngưỡng IR 5 % VDD)
+
+| Phân tích | Công suất | IR VDD | IR VSS | Khác |
+|---|---|---|---|---|
+| Static (activity 0.2) | 12.068 mW | **1.54 mV** (metal10/11) | **1.652 mV** | EM avg J/Jmax tối đa 0.341 (VDD) / 0.366 (VSS), 0 vi phạm; Reff 2.64–16.62 Ω (rail), 1.08–4.79 Ω (`report_resistance`) |
+| Dynamic vectorless (2 chu kỳ, 10 ps) | 11.907 mW | **5.71 mV** (metal1) | **5.25 mV** (metal10; `VSS.main.rpt` 5.505 mV) | decap đặt sẵn 0.126 nF, coupling 0.322 nF |
+| Vector profile (VCD 4608.7 ns, 100 % net annotate) | khoảng 0.53 mW khi idle, tối đa 13.61 mW (2949.568–2995.655 ns) | — | — | dp/dt lớn nhất +7.595 mW mỗi bước 46 ns tại 967.8–1013.9 ns |
+| Vector-based (2949.568–2966.568 ns, 5 chu kỳ, 20 ps) | 12.977 mW | **5.76 mV** (metal10) | **5.46 mV** (metal10; `VSS.main.rpt` 6.041 mV) | 0 vi phạm |
+
+- Mọi IR đều < 1 % VDD (9 mV), xa ngưỡng 45 mV. Lưới M10/M11 cộng follow-pin dư cho block 12–13 mW.
+- Giới hạn:
+  - PGV stdcell chỉ có view Early (L-50).
+  - Nguồn áp là giả định, vì block không có pad.
+  - EM của lưới nguồn chỉ tính avg.
+  - 09d chạy lại sau khi sửa L-54 số 4: `reports/voltus/dynamic/power.rpt` có `Total Power: 11.90708649`, khớp với lần chạy đầu.
+
+**Signal EM** (Innovus `check_ac_limits`, stage `08e_signal_em.tcl`, ICT chỉ chứa EM như L-54, 125 °C, activity mặc định 0.2)
+- `A total of 0 AC Limit violations`.
+- Phân tích 64083 net, bỏ qua 4790: 2238 `assign`, 2205 không có driver, 321 hằng, 24 không có receiver, 2 PG (`reports/em/signal_em.rpt`, `.skipped_nets`).
+- `IMPVAC-87`: `check_ac_limits` chưa hỗ trợ `delaycal_enable_si`.
+
+**LEC netlist Innovus so với Genus** (Conformal 23.20, `equivalence_checking/v2/run_lec_pnr.sh` + `pnr_to_syn.do`)
+- Golden: `synthesis/v2_runs/s4a_p3p4/outputs/sa_top_v2_dft.v`. Revised: `results/sa_top_postroute.v`. Thời gian chạy 27 s.
+- **9050/9050 Equivalent** (294 PO + 8756 DFF), `6. Compare Results: PASS`.
+- Unmapped: chỉ các latch ICG unreachable (golden 171, revised 169), khớp với chênh lệch key point 9414 / 9412 do CTS gộp/tách ICG.
+- `2. Incomplete verification: Command "add ignore outputs" used` vì có `scan_out_0..8`. Đây là chủ ý: Innovus sắp xếp lại scan chain.
+
+## L-55. LEC: Conformal không đọc được liberty LVT/HVT (`test_cell (LVT)`) (đã sửa)
+
+- **Hiện tượng.** Lần đầu chạy `run_lec_pnr.sh`: `// Error: PARSE_ERROR: Parsing syntax error`, `syntax error near token 'LVT'`, `on line 139577 in file '.../v2_libs/slow_vdd1v0_basicCells_lvt.lib'`, dofile dừng ở dòng 16 (`read library`). Trước đó còn một lần hỏng `not found: .../synthesis/v2_runs/p3p4_u60_mvt/outputs/sa_top_v2_dft.v`, vì `flow_config.sh` gán `SYN_TAG=$RUN_TAG`, cùng lỗi như ở `run_pnr_v2.sh`.
+- **Nguyên nhân.** Liberty LVT/HVT của PDK (và bản sao `v2_libs`) đặt tên scan test cell là `test_cell (LVT)` / `test_cell (HVT)`, mỗi file 48 chỗ. Genus và Innovus chấp nhận, Conformal chỉ nhận `test_cell ()`.
+- **Cách sửa.**
+  - `run_lec_pnr.sh` tạo bản sao trong thư mục work với `test_cell ()`, ngoài ra không đổi gì. PDK chỉ được đọc.
+  - `SYN_TAG` được giữ lại trước khi source `flow_config.sh`.
+- **Bằng chứng.** `equivalence_checking/v2/work/chain_lec.out`: `LEC_LIB lvt test_cell lines changed: 48`, `hvt ... 48`, `== lec rc=0 (27 s)`, `Equivalent 294 8756 9050`.
 
 ## Các ghi nhận nhỏ khi review floorplan (đã sửa trong script, không ảnh hưởng kết quả)
 

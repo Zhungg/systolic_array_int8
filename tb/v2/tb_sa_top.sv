@@ -24,7 +24,18 @@ module tb_sa_top;
 `else
     localparam real TCLK = 2.4;        // core clock (S2 synthesis target)
 `endif
+`ifdef TB_DLY
+    localparam real DLY  = `TB_DLY;     // input drive delay override (S7c timed GLS: between
+                                        // set_input_delay -min 0.34 and -max 0.68 of the SDC)
+`else
     localparam real DLY  = 0.1;
+`endif
+`ifdef GLS_SDF
+    localparam real TRST = 1.0;         // t_test_mode: reset pin pulse and settle time (S7c timed
+                                        // GLS: reset pin -> rst_*_n > 50 ps, RN min width 133 ps)
+`else
+    localparam real TRST = 0.05;
+`endif
     localparam int  LAT  = 21;
 
     real   tpclk, ratio;
@@ -933,13 +944,13 @@ module tb_sa_top;
         // test_mode = 1: reset goes straight from the pins (no clock edge needed)
         test_mode = 1;
         repeat (3) @(posedge clk); #(TCLK / 3);
-        rst_n = 0; #0.05;
+        rst_n = 0; #TRST;
         if (p_rst_core_n !== 0 || p_rst_apb_n !== 0) begin errors++; $display("ERROR test_mode: reset assert"); end
-        #(TCLK / 5); rst_n = 1; #0.05;
+        #(TCLK / 5); rst_n = 1; #TRST;
         if (p_rst_core_n !== 1 || p_rst_apb_n !== 1) begin errors++; $display("ERROR test_mode: reset not bypassed"); end
-        PRESETn = 0; #0.05;
+        PRESETn = 0; #TRST;
         if (p_rst_core_n !== 0 || p_rst_apb_n !== 0) begin errors++; $display("ERROR test_mode: PRESETn assert"); end
-        PRESETn = 1; #0.05;
+        PRESETn = 1; #TRST;
         if (p_rst_core_n !== 1 || p_rst_apb_n !== 1) begin errors++; $display("ERROR test_mode: PRESETn bypass"); end
         models_reset();
         bring_up();
@@ -948,11 +959,11 @@ module tb_sa_top;
         test_mode = 0;
         @(posedge clk); #DLY; rst_n = 0; models_reset();
         repeat (3) @(posedge clk); #DLY; rst_n = 1;
-        #0.05;
+        #TRST;
         if (p_rst_core_n !== 0) begin errors++; $display("ERROR rst_core_n released without the synchronizer"); end
-        @(posedge clk); #0.05;
+        @(posedge clk); #TRST;
         if (p_rst_core_n !== 0) begin errors++; $display("ERROR rst_core_n released after 1 edge"); end
-        @(posedge clk); #0.05;
+        @(posedge clk); #TRST;
         if (p_rst_core_n !== 1) begin errors++; $display("ERROR rst_core_n not released after 2 edges"); end
         wait (p_rst_apb_n);
         repeat (2) @(posedge PCLK);
