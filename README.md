@@ -1,38 +1,62 @@
-# 8×8 INT8 Weight-Stationary Systolic Array — RTL-to-GDSII in 45 nm
+# 8×8 INT8 Systolic Array Accelerator — RTL-to-GDSII Signoff in 45 nm
 
-Matrix-multiply accelerator core (`C = A × W`, int8 × int8 → int32, 64 MACs/cycle)
-with Gemmini-style double-buffered weights, taken through the Cadence digital
-flow on gpdk045 / gsclib045: Xcelium → Genus + DFT → Modus → Conformal →
-Innovus → Assura DRC/LVS. Flow scripts are derived from
-[ALU_32b](https://github.com/Zhungg/ALU_32b).
+Weight-stationary INT8 matrix-multiply core (64 MAC/cycle, 128 OPS/cycle) with
+double-buffered weights, per-column requantization (bias, multiplier/shift,
+zero-point, ReLU, INT32 bypass), valid/ready streaming with ICG stall, and an
+APB3 CSR on an asynchronous PCLK (toggle handshake + 2FF synchronizers).
+Taken from spec to signoff on Cadence gpdk045 / gsclib045 (SVT + LVT + HVT).
 
-- Specification: [docs/SPEC.md](docs/SPEC.md)
-- Run order and checkpoints: [docs/RUNBOOK_vi.md](docs/RUNBOOK_vi.md)
+- Specification: [docs/SPEC_v2.md](docs/SPEC_v2.md) · verification plan: [docs/VPLAN_v2.md](docs/VPLAN_v2.md)
+- Technical report (Vietnamese): [docs/PNR_REPORT_vi.md](docs/PNR_REPORT_vi.md)
+- Issue log, 55 entries with symptom / root cause / fix / evidence: [docs/PNR_LOG_vi.md](docs/PNR_LOG_vi.md)
+- Exact commands per tool: [docs/tools/](docs/tools/)
 
-## Results at a glance
+## Results (run `p3p4_u60_mvt`)
+
 | Item | Result |
 | :--- | :--- |
-| Target clock | 200 MHz functional · 20 MHz scan shift |
-| Functional verification | _TBD_ |
-| Synthesis (Genus, slow 0.9 V/125 °C) | _TBD_ |
-| DFT / ATPG | 8 chains · _TBD_ |
-| Post-route setup / hold | _TBD_ |
-| DRC / LVS (Assura) | _TBD_ |
-| Power / IR drop (Voltus static) | _TBD_ |
+| Clock | **3.4 ns (294 MHz)**, PCLK 10 ns |
+| Peak throughput | 37.65 GOPS |
+| Area | 58,308 cells, 162,137 µm² std cell, die 602.6 × 602.1 µm, util 0.60 |
+| Signoff STA (Tempus SI, Quantus signoff SPEF, 8 MMMC views, OCV + CPPR) | setup WNS **+10 ps**, TNS 0; hold WNS +9 ps; DRV 0, glitch 0 |
+| Physical verification | PVS **LVS MATCH**; Innovus DRC / antenna / connectivity 0 |
+| Gate-level simulation with signoff SDF | slow **14/14**, fast **14/14** PASS |
+| LEC, routed netlist vs. synthesis | **9,050 / 9,050** equivalent |
+| RTL verification | 65/65 tests, 99.76 % coverage; CDC/RDC clean with waivers |
+| DFT / ATPG (Modus) | 9 chains, 8,756 flops; stuck-at 99.97 % ATCov, transition 96.74 % ATCov |
+| Power (Voltus) | 12.07 mW static (activity 0.2); 12.98 mW vector-based from timed-GLS VCD |
+| IR drop / EM | worst **6.04 mV (0.67 % VDD)**; power-grid EM and signal EM: 0 violations |
 
-## Repository layout
-```
-rtl/                  sa_pe.v, sa_array.v, sa_top.v
-tb/                   tb_sa_top.v (self-checking, RTL + gate level)
-constraints/          func 200 MHz, func add-on after DFT, scan 20 MHz
-simulation/           run_rtl.sh (+coverage), run_gls.sh
-synthesis/            genus_dft.tcl, run_synth_dft.sh, run_atpg.sh
-equivalence_checking/ sa_dft_lec.do, run_lec.sh
-physical_design/      run_pnr.sh + scripts/01_init … 08_rail, mmmc.tcl, config/*.map
-flow_config.sh        tool / PDK paths
-```
+Open items accepted at signoff: hold margin below the 30 ps target, and 13
+markers reported only by the PVS deck (12 antenna, 1 via stack). See section 8
+of the report.
 
-## Quick open-source check
-`make sim` (Icarus) · `make lint` (Verilator)
+## Layout
+
+| Final layout | Clock tree |
+| :---: | :---: |
+| ![Final layout](docs/img/sa_final_layout.png) | ![Clock tree](docs/img/sa_final_clock.png) |
+
+| Dynamic IR drop, VDD (vector-based) | Dynamic IR drop, VSS (vector-based) |
+| :---: | :---: |
+| ![VDD IR](docs/img/sa_final_ir_vdd.png) | ![VSS IR](docs/img/sa_final_ir_vss.png) |
+
+## Flow
+
+| Step | Tool | Entry point |
+| :--- | :--- | :--- |
+| Lint, regression, coverage | Xcelium, VCS + URG, SpyGlass | `tb/v2/run_lint.sh`, `tb/v2/run_regress.sh` |
+| CDC / RDC | Conformal CDC, SpyGlass CDC | `ccd/`, `spyglass/` |
+| Synthesis + scan insertion | Genus (physical-aware, PLE) | `synthesis/v2/run_syn_dft.sh` |
+| ATPG + pattern simulation | Modus, Xcelium | `synthesis/v2/atpg_v2.tcl`, `synthesis/v2/run_pattern_sim.sh` |
+| Place & route | Innovus (Stylus) | `physical_design/v2/run_pnr_v2.sh 01 … 07s` |
+| Signoff extraction / STA / signal EM | Quantus, Tempus, Innovus | stages `08q`, `08t`, `08e` |
+| IR / EM / power | Voltus | stages `09p`, `09s`, `09d`, `09v` |
+| DRC / LVS / antenna / fill | PVS | [docs/tools/pvs.md](docs/tools/pvs.md) |
+| Timed gate-level simulation | Xcelium | `tb/v2/run_gls.sh` |
+| Equivalence | Conformal LEC | `equivalence_checking/v2/run_lec_pnr.sh` |
+
+The v1 design (200 MHz baseline and the 3.6 ns sweep) lives in the same history;
+v2 sources are under the `v2/` subdirectories and `rtl/`.
 
 The Cadence tools and the GPDK045 PDK are licensed and not distributed here — see [NOTICE.md](NOTICE.md).

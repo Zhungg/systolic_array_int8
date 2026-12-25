@@ -120,6 +120,11 @@ Path xấu nhất trước khi sửa đi từ `u_core/cfg_reg[299]` (fanout 97, 
 
 Lưới nguồn gồm ring M11/M10 và stripe M10/M11 (30 cặp mỗi lớp, rộng 1.0 µm, pitch 20 µm) cộng follow-pin M1. IR xấu nhất dưới 1 % VDD, còn rất xa ngưỡng 5 % (45 mV).
 
+Ảnh (`docs/img/`):
+- `sa_final_layout.png`: layout cuối từ `sa_07_final.enc`, chụp bằng `gui_dump_picture` trong Innovus chạy dưới `xvfb-run`.
+- `sa_final_clock.png`: chỉ hiện 231 net clock (`get_db nets -if {.is_clock==true}`), tô vàng.
+- `sa_final_ir_vdd.png`, `sa_final_ir_vss.png`: plot `ir_linear` do Voltus tự ghi ở `voltus/vector_rail/ALL_125C_dynamic_2/Reports/{VDD,VSS}/ir_linear.gif` (rail theo vector), đổi sang PNG.
+
 ## 7. Nhật ký lỗi
 
 `docs/PNR_LOG_vi.md` có 55 mục (L-01 đến L-55), mỗi mục ghi hiện tượng, nguyên nhân, cách sửa và bằng chứng. Các mục đáng chú ý nhất:
@@ -146,7 +151,6 @@ Lưới nguồn gồm ring M11/M10 và stripe M10/M11 (30 cặp mỗi lớp, r�
 - PGV của stdcell chỉ có view Early. Nguồn áp cho phân tích IR là giả định (4 điểm mỗi net trên core ring), vì block không có pad.
 - EM lưới nguồn chỉ tính avg.
 - Hiệu suất 1.95 TOPS/W (28.46 GOPS) được đo ở Genus với TCF, trước PnR. Chưa đo lại sau route.
-- Ảnh trong `docs/img/` mới có floorplan, place và power grid. Chưa có ảnh layout cuối và ảnh IR map.
 
 ## 9. Hướng phát triển
 
